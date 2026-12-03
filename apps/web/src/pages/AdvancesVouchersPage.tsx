@@ -325,15 +325,22 @@ export function AdvancesPage({ can }: { can: (perm: string) => boolean }) {
 export function VouchersPage({ can }: { can: (perm: string) => boolean }) {
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [previewVoucher, setPreviewVoucher] = useState<any>(null);
 
   const load = async () => {
-    const data = await apiRequest(`/vouchers${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+    const qs = new URLSearchParams();
+    if (search.trim()) qs.set('search', search.trim());
+    if (typeFilter) qs.set('voucher_type', typeFilter);
+    if (statusFilter) qs.set('status', statusFilter);
+    const data = await apiRequest(`/vouchers${qs.toString() ? `?${qs}` : ''}`);
     setVouchers(data);
   };
 
   useEffect(() => {
     load();
-  }, []);
+  }, [typeFilter, statusFilter]);
 
   const VTYPE: Record<string, string> = {
     expense: 'مصروف مباشر',
@@ -346,9 +353,20 @@ export function VouchersPage({ can }: { can: (perm: string) => boolean }) {
       <div className="page-head">
         <div>
           <h2 className="page-title">سندات الصرف الرسمية</h2>
-          <p className="page-sub">نظام موحّد لسندات الصرف المرتبطة مباشرة بالحركات المالية مع الطباعة الرسمية بصيغة PDF بهوية العقاد</p>
+          <p className="page-sub">نظام موحّد لسندات الصرف المرتبطة مباشرة بالحركات المالية مع المعاينة والطباعة الرسمية بصيغة PDF بهوية العقاد</p>
         </div>
         <div className="actions-row">
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+            <option value="">جميع الأنواع</option>
+            <option value="expense">مصروف مباشر</option>
+            <option value="entitlement_payment">دفعة فريق عمل</option>
+            <option value="advance_disbursement">صرف سلفة/عهدة</option>
+          </select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+            <option value="">جميع الحالات</option>
+            <option value="issued">صادر</option>
+            <option value="reversed">معكوس</option>
+          </select>
           <input placeholder="بحث برقم السند أو المستفيد..." value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} style={{ padding: 9, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }} />
           <button className="btn btn-secondary btn-sm" onClick={load}>بحث</button>
         </div>
@@ -382,6 +400,9 @@ export function VouchersPage({ can }: { can: (perm: string) => boolean }) {
                   <td><strong>{formatMoney(v.amount, v.currency_code)}</strong></td>
                   <td><StatusBadge status={v.status} /></td>
                   <td className="actions-row">
+                    <button className="btn btn-secondary btn-sm" onClick={() => setPreviewVoucher(v)}>
+                      <Eye size={13} /> معاينة
+                    </button>
                     <a className="btn btn-navy btn-sm" href={buildDownloadUrl(`/vouchers/${v.id}/pdf`)} target="_blank" rel="noreferrer">
                       <FileDown size={13} /> PDF رسمي
                     </a>
@@ -401,11 +422,21 @@ export function VouchersPage({ can }: { can: (perm: string) => boolean }) {
                   </td>
                 </tr>
               ))}
-              {!vouchers.length && <tr><td colSpan={9} className="empty-state">لا توجد سندات صرف بعد.</td></tr>}
+              {!vouchers.length && <tr><td colSpan={9} className="empty-state">لا توجد سندات صرف مطابقة.</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+
+      {previewVoucher && (
+        <Modal title={`معاينة سند الصرف الرسمي: ${previewVoucher.voucher_number}`} onClose={() => setPreviewVoucher(null)}>
+          <iframe
+            src={buildDownloadUrl(`/vouchers/${previewVoucher.id}/pdf`)}
+            title={previewVoucher.voucher_number}
+            style={{ width: '100%', height: '72vh', border: '1px solid #CBD5E1', borderRadius: 8 }}
+          />
+        </Modal>
+      )}
     </div>
   );
 }

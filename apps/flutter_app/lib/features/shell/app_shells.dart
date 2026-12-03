@@ -6,6 +6,7 @@ import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../programs/programs_screen.dart';
+import '../budgets/budgets_screen.dart';
 import '../expenses/expenses_screen.dart';
 import '../team/team_screen.dart';
 import '../advances/advances_screen.dart';
@@ -33,7 +34,7 @@ List<NavItemSpec> buildNavItems(AuthUser user) {
   final all = <NavItemSpec>[
     NavItemSpec(key: 'dashboard', label: 'لوحة التحكم', icon: Icons.dashboard_rounded, permission: 'dashboard.view', builder: () => const DashboardScreen()),
     NavItemSpec(key: 'programs', label: 'البرامج والمشاريع', icon: Icons.live_tv_rounded, permission: 'programs.view', builder: () => const ProgramsScreen()),
-    NavItemSpec(key: 'budgets', label: 'الميزانيات', icon: Icons.account_balance_wallet_rounded, permission: 'budgets.view', builder: () => const ProgramsScreen(initialMode: 'budgets')),
+    NavItemSpec(key: 'budgets', label: 'الميزانيات', icon: Icons.account_balance_wallet_rounded, permission: 'budgets.view', builder: () => const BudgetsScreen()),
     NavItemSpec(key: 'expenses', label: 'المصروفات', icon: Icons.receipt_long_rounded, permission: 'expenses.view', builder: () => const ExpensesScreen()),
     NavItemSpec(key: 'team', label: 'فريق العمل والمستحقات', icon: Icons.groups_rounded, permission: 'team.view', builder: () => const TeamScreen()),
     NavItemSpec(key: 'advances', label: 'السلف والتسويات', icon: Icons.swap_horiz_rounded, permission: 'advances.view', builder: () => const AdvancesScreen()),

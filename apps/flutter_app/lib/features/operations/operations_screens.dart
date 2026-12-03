@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/auth/auth_provider.dart';
 import '../../core/network/api_client.dart';
+import '../../core/sync/offline_sync_service.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
 
@@ -8,8 +11,9 @@ class ArchiveScreen extends ConsumerWidget {
   const ArchiveScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.read(apiClientProvider);
     return FutureBuilder(
-      future: ref.read(apiClientProvider).dio.get('/attachments'),
+      future: api.dio.get('/attachments'),
       builder: (_, snap) {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final items = List<Map<String, dynamic>>.from(snap.data!.data);
@@ -19,8 +23,15 @@ class ArchiveScreen extends ConsumerWidget {
           itemBuilder: (_, i) => Card(
             child: ListTile(
               leading: const Icon(Icons.folder_open, color: AkkadColors.royalBlue),
-              title: Text(items[i]['original_filename'].toString()),
+              title: Text(items[i]['original_filename'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${items[i]['program_name']} • ${items[i]['doc_type']}'),
+              trailing: IconButton(
+                icon: const Icon(Icons.download_rounded, color: AkkadColors.deepNavy),
+                onPressed: () async {
+                  final token = await api.readAccessToken();
+                  await launchUrl(Uri.parse('${api.baseUrl}/attachments/${items[i]['id']}/download?token=$token'), mode: LaunchMode.externalApplication);
+                },
+              ),
             ),
           ),
         );
@@ -29,109 +40,328 @@ class ArchiveScreen extends ConsumerWidget {
   }
 }
 
-class UsersScreen extends ConsumerWidget {
+class UsersScreen extends ConsumerStatefulWidget {
   const UsersScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder(
-      future: ref.read(apiClientProvider).dio.get('/users'),
-      builder: (_, snap) {
-        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-        final users = List<Map<String, dynamic>>.from(snap.data!.data);
-        return ListView.builder(
-          padding: const EdgeInsets.all(20),
-          itemCount: users.length,
-          itemBuilder: (_, i) {
-            final u = users[i];
-            final roles = List<Map<String, dynamic>>.from(u['roles'] ?? []);
-            return Card(
-              child: ListTile(
-                leading: const CircleAvatar(backgroundColor: AkkadColors.deepNavy, child: Icon(Icons.person, color: Colors.white)),
-                title: Text(u['full_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('${u['username']} • ${u['email']} • ${roles.map((r) => r['name_ar']).join(', ')}'),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
+  ConsumerState<UsersScreen> createState() => _UsersScreenState();
 }
 
-class NotificationsScreen extends ConsumerWidget {
-  const NotificationsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder(
-      future: ref.read(apiClientProvider).dio.get('/notifications'),
-      builder: (_, snap) {
-        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-        final items = List<Map<String, dynamic>>.from(snap.data!.data['items'] ?? []);
-        return ListView.builder(
-          padding: const EdgeInsets.all(20),
-          itemCount: items.length,
-          itemBuilder: (_, i) => Card(
-            child: ListTile(
-              leading: Icon(Icons.notifications_active, color: items[i]['severity'] == 'danger' ? AkkadColors.danger : AkkadColors.orange),
-              title: Text(items[i]['title'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(items[i]['message'].toString()),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
+class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabs;
+  List<Map<String, dynamic>> _users = [];
+  List<Map<String, dynamic>> _approvals = [];
+  List<Map<String, dynamic>> _audit = [];
+  bool _loading = true;
 
-class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder(
-      future: ref.read(apiClientProvider).dio.get('/settings'),
-      builder: (_, snap) {
-        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-        final data = Map<String, dynamic>.from(snap.data!.data);
-        final currencies = List<Map<String, dynamic>>.from(data['currencies'] ?? []);
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 3, vsync: this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final api = ref.read(apiClientProvider).dio;
+    try {
+      final res = await Future.wait([
+        api.get('/users'),
+        api.get('/approvals?status=pending'),
+        api.get('/audit-logs?limit=80'),
+      ]);
+      setState(() {
+        _users = List<Map<String, dynamic>>.from(res[0].data);
+        _approvals = List<Map<String, dynamic>>.from(res[1].data);
+        _audit = List<Map<String, dynamic>>.from(res[2].data);
+        _loading = false;
+      });
+    } catch (_) {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = ref.watch(authProvider).user;
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabs,
+          labelColor: AkkadColors.deepNavy,
+          indicatorColor: AkkadColors.royalBlue,
+          tabs: [
+            Tab(text: 'المستخدمون (${_users.length})'),
+            Tab(text: 'الاعتمادات المعلقة (${_approvals.length})'),
+            Tab(text: 'سجل التدقيق (${_audit.length})'),
+          ],
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : TabBarView(
+                  controller: _tabs,
                   children: [
-                    const AkkadLogo(size: 72, variant: 'header'),
-                    const SizedBox(width: 16),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('العقاد – النظام المحاسبي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AkkadColors.deepNavy)),
-                          Text('AL AKKAD – ACCOUNTING SYSTEM v1.0.0', style: TextStyle(color: AkkadColors.textMuted)),
-                          Text('شركة العقاد للإنتاج الإعلامي والفني', style: TextStyle(color: AkkadColors.royalBlue)),
-                        ],
+                    ListView.builder(
+                      padding: const EdgeInsets.all(20),
+                      itemCount: _users.length,
+                      itemBuilder: (_, i) {
+                        final u = _users[i];
+                        final roles = List<Map<String, dynamic>>.from(u['roles'] ?? []);
+                        return Card(
+                          child: ListTile(
+                            leading: const CircleAvatar(backgroundColor: AkkadColors.deepNavy, child: Icon(Icons.person, color: Colors.white)),
+                            title: Text(u['full_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text('${u['username']} • ${roles.map((r) => r['name_ar']).join('، ')}'),
+                            trailing: AkkadStatusBadge(status: u['is_active'] == true ? 'active' : 'cancelled'),
+                          ),
+                        );
+                      },
+                    ),
+                    ListView.builder(
+                      padding: const EdgeInsets.all(20),
+                      itemCount: _approvals.length,
+                      itemBuilder: (_, i) {
+                        final r = _approvals[i];
+                        return Card(
+                          child: ListTile(
+                            title: Text(r['title'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text('${r['program_name']} • ${r['summary']}'),
+                            trailing: user?.can('approvals.decide') == true
+                                ? ElevatedButton(
+                                    onPressed: () async {
+                                      await ref.read(apiClientProvider).dio.post('/approvals/${r['id']}/approve', data: {});
+                                      await _load();
+                                    },
+                                    child: const Text('اعتماد'),
+                                  )
+                                : null,
+                          ),
+                        );
+                      },
+                    ),
+                    ListView.builder(
+                      padding: const EdgeInsets.all(20),
+                      itemCount: _audit.length,
+                      itemBuilder: (_, i) => Card(
+                        child: ListTile(
+                          title: Text('${_audit[i]['actor_username']} • ${_audit[i]['action']}'),
+                          subtitle: Text(_audit[i]['summary'].toString()),
+                        ),
                       ),
                     ),
                   ],
                 ),
+        ),
+      ],
+    );
+  }
+}
+
+class NotificationsScreen extends ConsumerStatefulWidget {
+  const NotificationsScreen({super.key});
+  @override
+  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  List<Map<String, dynamic>> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final resp = await ref.read(apiClientProvider).dio.get('/notifications');
+      setState(() {
+        _items = List<Map<String, dynamic>>.from(resp.data['items'] ?? []);
+        _loading = false;
+      });
+    } catch (_) {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+          child: Row(
+            children: [
+              ElevatedButton.icon(
+                onPressed: () async {
+                  await ref.read(apiClientProvider).dio.post('/notifications/sweep-alerts');
+                  await _load();
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('فحص المتأخرات الآن'),
               ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Column(
-                children: [
-                  const ListTile(title: Text('العملات المعتمدة', style: TextStyle(fontWeight: FontWeight.w800))),
-                  ...currencies.map((c) => ListTile(
-                        title: Text('${c['name_ar']} (${c['code']})'),
-                        trailing: c['is_base'] == true ? const Chip(label: Text('العملة الأساسية')) : null,
-                      )),
-                ],
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: () async {
+                  await ref.read(apiClientProvider).dio.post('/notifications/read-all');
+                  await _load();
+                },
+                child: const Text('تعليم الكل كمقروء'),
               ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: _items.length,
+                  itemBuilder: (_, i) => Card(
+                    child: ListTile(
+                      leading: Icon(Icons.notifications_active, color: _items[i]['severity'] == 'danger' ? AkkadColors.danger : AkkadColors.orange),
+                      title: Text(_items[i]['title'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(_items[i]['message'].toString()),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  Map<String, dynamic>? _data;
+  List<Map<String, dynamic>> _backups = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final api = ref.read(apiClientProvider).dio;
+    try {
+      final s = await api.get('/settings');
+      List<Map<String, dynamic>> b = [];
+      if (ref.read(authProvider).user?.can('backup.manage') == true) {
+        final br = await api.get('/backups');
+        b = List<Map<String, dynamic>>.from(br.data);
+      }
+      setState(() {
+        _data = Map<String, dynamic>.from(s.data);
+        _backups = b;
+        _loading = false;
+      });
+    } catch (_) {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final syncQueue = ref.watch(offlineSyncProvider);
+    final user = ref.watch(authProvider).user;
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final currencies = List<Map<String, dynamic>>.from(_data?['currencies'] ?? []);
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Card(
+          color: AkkadColors.deepNavy,
+          child: const Padding(
+            padding: EdgeInsets.all(20),
+            child: Row(
+              children: [
+                AkkadLogo(size: 72, variant: 'header'),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('العقاد – النظام المحاسبي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AkkadColors.gold)),
+                      Text('AL AKKAD – ACCOUNTING SYSTEM v1.0.0', style: TextStyle(color: Colors.white70)),
+                      Text('شركة العقاد للإنتاج الإعلامي والفني', style: TextStyle(color: AkkadColors.lightBlue)),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        );
-      },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.sync_rounded, color: AkkadColors.royalBlue),
+            title: Text('قائمة المزامنة المحلية (${syncQueue.length} عملية معلقة)', style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('تُحفظ الطلبات تلقائياً عند انقطاع الإنترنت وتُرسل بمفتاح منع التكرار عند عودة الاتصال'),
+            trailing: ElevatedButton(
+              onPressed: () async {
+                final synced = await ref.read(offlineSyncProvider.notifier).syncAll();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تمت مزامنة $synced عملية مع الخادم.')));
+                }
+              },
+              child: const Text('مزامنة الآن'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              const ListTile(title: Text('العملات المعتمدة', style: TextStyle(fontWeight: FontWeight.w800))),
+              ...currencies.map((c) => ListTile(
+                    title: Text('${c['name_ar']} (${c['code']})'),
+                    trailing: c['is_base'] == true ? const Chip(label: Text('العملة الأساسية')) : null,
+                  )),
+            ],
+          ),
+        ),
+        if (user?.can('backup.manage') == true) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text('النسخ الاحتياطي الشامل (DB + المرفقات)', style: TextStyle(fontWeight: FontWeight.w800)),
+                  trailing: ElevatedButton.icon(
+                    onPressed: () async {
+                      await ref.read(apiClientProvider).dio.post('/backups', data: {'notes': 'نسخة يدوية من تطبيق Flutter'});
+                      await _load();
+                    },
+                    icon: const Icon(Icons.backup_rounded, size: 16),
+                    label: const Text('نسخة جديدة'),
+                  ),
+                ),
+                ..._backups.map((b) => ListTile(
+                      title: Text(b['filename'].toString(), style: const TextStyle(fontSize: 13)),
+                      subtitle: Text('${b['backup_type']} • ${((b['size_bytes'] as int) / 1024).toStringAsFixed(1)} KB'),
+                    )),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Paperclip, Plus, RotateCcw, Send, XCircle } from 'lucide-react';
+import { Check, Edit3, Paperclip, Plus, RotateCcw, Send, XCircle } from 'lucide-react';
 import { apiRequest, buildDownloadUrl } from '../api/client';
 import { formatMoney, Modal, PAYMENT_METHOD_LABELS, StatusBadge } from '../components/ui';
 
@@ -11,6 +11,8 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
   const [filterStatus, setFilterStatus] = useState('');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  const [editTarget, setEditTarget] = useState<any>(null);
+  const [editForm, setEditForm] = useState({ amount: '', receiver_name: '', payment_method: 'cash', description: '' });
 
   const [form, setForm] = useState({
     program_id: '',
@@ -155,6 +157,17 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
                   </td>
                   <td><StatusBadge status={e.status} /></td>
                   <td className="actions-row">
+                    {['draft', 'pending_approval'].includes(e.status) && can('expenses.edit') && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setEditTarget(e);
+                          setEditForm({ amount: e.amount, receiver_name: e.receiver_name, payment_method: e.payment_method, description: e.description });
+                        }}
+                      >
+                        <Edit3 size={13} /> تعديل
+                      </button>
+                    )}
                     {e.status === 'pending_approval' && can('expenses.approve') && (
                       <>
                         <button className="btn btn-gold btn-sm" onClick={async () => { await apiRequest(`/expenses/${e.id}/approve`, { method: 'POST', body: {} }); load(); }}>
@@ -291,6 +304,36 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
               </div>
             )}
             <button className="btn" type="submit">حفظ المصروف</button>
+          </form>
+        </Modal>
+      )}
+
+      {editTarget && (
+        <Modal title={`تعديل المصروف #${editTarget.id}`} onClose={() => setEditTarget(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest(`/expenses/${editTarget.id}`, { method: 'PATCH', body: editForm });
+                setEditTarget(null);
+                load();
+              } catch (ex: any) {
+                alert(ex.message);
+              }
+            }}
+          >
+            <div className="form-grid">
+              <div className="field"><label>المبلغ ({editTarget.currency_code}) *</label><input type="number" step="0.01" min="0.01" required value={editForm.amount} onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })} /></div>
+              <div className="field"><label>المستلم *</label><input required value={editForm.receiver_name} onChange={(e) => setEditForm({ ...editForm, receiver_name: e.target.value })} /></div>
+              <div className="field">
+                <label>وسيلة الدفع</label>
+                <select value={editForm.payment_method} onChange={(e) => setEditForm({ ...editForm, payment_method: e.target.value })}>
+                  {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="field"><label>البيان *</label><textarea required rows={2} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} /></div>
+            <button className="btn" type="submit">حفظ التعديلات</button>
           </form>
         </Modal>
       )}

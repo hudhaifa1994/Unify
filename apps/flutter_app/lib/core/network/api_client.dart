@@ -30,6 +30,7 @@ class AkkadApiClient {
           final token = await _storage.read(key: 'access_token');
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
+            options.headers['X-Akkad-Token'] = token;
           }
           handler.next(options);
         },
@@ -39,6 +40,7 @@ class AkkadApiClient {
             if (refreshed) {
               final token = await _storage.read(key: 'access_token');
               err.requestOptions.headers['Authorization'] = 'Bearer $token';
+              err.requestOptions.headers['X-Akkad-Token'] = token;
               final retry = await _dio.fetch(err.requestOptions);
               return handler.resolve(retry);
             }
