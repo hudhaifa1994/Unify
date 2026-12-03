@@ -312,11 +312,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.sync_rounded, color: AkkadColors.royalBlue),
-            title: Text('قائمة المزامنة المحلية (${syncQueue.length} عملية معلقة)', style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text('قائمة المزامنة المحلية (${syncQueue.queue.length} عملية معلقة)', style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: const Text('تُحفظ الطلبات تلقائياً عند انقطاع الإنترنت وتُرسل بمفتاح منع التكرار عند عودة الاتصال'),
             trailing: ElevatedButton(
               onPressed: () async {
-                final synced = await ref.read(offlineSyncProvider.notifier).syncAll();
+                final synced = await ref.read(offlineSyncProvider.notifier).syncNow();
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تمت مزامنة $synced عملية مع الخادم.')));
                 }

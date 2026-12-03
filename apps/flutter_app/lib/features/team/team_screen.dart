@@ -18,7 +18,6 @@ class _TeamScreenState extends ConsumerState<TeamScreen> with SingleTickerProvid
   List<Map<String, dynamic>> _entitlements = [];
   List<Map<String, dynamic>> _members = [];
   List<Map<String, dynamic>> _roles = [];
-  List<Map<String, dynamic>> _programs = [];
   bool _loading = true;
 
   @override
@@ -42,13 +41,11 @@ class _TeamScreenState extends ConsumerState<TeamScreen> with SingleTickerProvid
         api.get('/team/entitlements'),
         api.get('/team/members'),
         api.get('/team/job-roles'),
-        api.get('/programs'),
       ]);
       setState(() {
         _entitlements = List<Map<String, dynamic>>.from(res[0].data);
         _members = List<Map<String, dynamic>>.from(res[1].data);
         _roles = List<Map<String, dynamic>>.from(res[2].data);
-        _programs = List<Map<String, dynamic>>.from(res[3].data);
         _loading = false;
       });
     } catch (_) {

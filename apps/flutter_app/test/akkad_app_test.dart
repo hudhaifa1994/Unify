@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:al_akkad_accounting/core/auth/auth_provider.dart';
 import 'package:al_akkad_accounting/core/sync/offline_sync_service.dart';
 import 'package:al_akkad_accounting/core/theme/akkad_theme.dart';
+import 'package:al_akkad_accounting/main.dart';
 import 'package:al_akkad_accounting/shared/widgets/akkad_widgets.dart';
 
 void main() {
@@ -49,6 +50,10 @@ void main() {
     final restored = PendingSyncOperation.fromJson(op.toJson());
     expect(restored.idempotencyKey, 'idem-uuid-123');
     expect(restored.status, 'pending_sync');
+  });
+
+  test('AlAkkadAccountingApp root widget type is valid', () {
+    expect(const AlAkkadAccountingApp(), isA<Widget>());
   });
 
   testWidgets('AkkadStatusBadge renders Arabic RTL label', (tester) async {
