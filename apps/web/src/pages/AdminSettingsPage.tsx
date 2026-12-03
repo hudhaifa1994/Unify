@@ -3,7 +3,7 @@ import { Bell, CheckCircle, Database, Download, Edit3, KeyRound, Plus, RefreshCw
 import { apiRequest, buildDownloadUrl } from '../api/client';
 import { Modal, StatusBadge } from '../components/ui';
 import { GovernanceSection } from './TreasuryFinancePage';
-import { TwoFactorSettingsCard } from './Phase3Page';
+import { ChangePasswordCard, TwoFactorSettingsCard } from './Phase3Page';
 
 export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
   const [tab, setTab] = useState<'users' | 'roles' | 'approvals' | 'audit'>('users');
@@ -732,6 +732,7 @@ export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
         </div>
       </div>
 
+      <ChangePasswordCard />
       <TwoFactorSettingsCard />
       <GovernanceSection can={can} />
     </div>

@@ -51,12 +51,29 @@ class AkkadApiClient {
     );
   }
 
-  final String baseUrl;
+  String baseUrl;
   final Dio _dio;
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final Uuid _uuid = const Uuid();
 
   Dio get dio => _dio;
+
+  Future<String> loadSavedBaseUrl() async {
+    final saved = await _storage.read(key: 'custom_api_base_url');
+    if (saved != null && saved.trim().isNotEmpty) {
+      baseUrl = saved.trim();
+      _dio.options.baseUrl = baseUrl;
+    }
+    return baseUrl;
+  }
+
+  Future<void> setBaseUrl(String newUrl) async {
+    final cleaned = newUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (cleaned.isEmpty) return;
+    baseUrl = cleaned;
+    _dio.options.baseUrl = cleaned;
+    await _storage.write(key: 'custom_api_base_url', value: cleaned);
+  }
 
   Future<void> saveTokens(String access, String refresh) async {
     await _storage.write(key: 'access_token', value: access);

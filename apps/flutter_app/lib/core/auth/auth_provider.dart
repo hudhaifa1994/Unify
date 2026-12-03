@@ -53,6 +53,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final AkkadApiClient _api;
 
   Future<void> restoreSession() async {
+    await _api.loadSavedBaseUrl();
     final token = await _api.readAccessToken();
     if (token == null || token.isEmpty) {
       state = const AuthState(loading: false);

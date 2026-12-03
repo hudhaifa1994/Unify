@@ -41,6 +41,57 @@ class _VouchersScreenState extends ConsumerState<VouchersScreen> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _verifyQr(Map<String, dynamic> v) async {
+    final api = ref.read(apiClientProvider).dio;
+    try {
+      final resp = await api.get(
+        '/vouchers/verify/${v['voucher_number']}',
+        queryParameters: v['verification_signature'] != null ? {'sig': v['verification_signature']} : null,
+      );
+      final data = Map<String, dynamic>.from(resp.data);
+      final isAuth = data['authentic'] == true;
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(
+                isAuth ? Icons.verified_rounded : Icons.warning_amber_rounded,
+                color: isAuth ? AkkadColors.success : AkkadColors.danger,
+              ),
+              const SizedBox(width: 8),
+              const Text('نتيجة التحقق الرقمي (QR)'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('رقم السند: ${data['voucher_number']}'),
+              Text('المستفيد: ${data['beneficiary_name'] ?? '—'}'),
+              Text('المبلغ: ${formatMoney(data['amount'] ?? 0, currency: data['currency_code']?.toString() ?? 'SAR')}'),
+              const SizedBox(height: 6),
+              Text(
+                data['message']?.toString() ?? (isAuth ? 'سند صرف موثّق وسليم ✓' : 'التوقيع الرقمي غير مطابق'),
+                style: TextStyle(fontWeight: FontWeight.w700, color: isAuth ? AkkadColors.success : AkkadColors.danger),
+              ),
+            ],
+          ),
+          actions: [
+            ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر التحقق من توقيع السند الرقمي.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -61,6 +112,11 @@ class _VouchersScreenState extends ConsumerState<VouchersScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   AkkadStatusBadge(status: v['status'].toString()),
+                  IconButton(
+                    icon: const Icon(Icons.qr_code_2_rounded, color: AkkadColors.royalBlue),
+                    tooltip: 'التحقق من توقيع QR',
+                    onPressed: () => _verifyQr(v),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.picture_as_pdf_rounded, color: AkkadColors.deepNavy),
                     tooltip: 'طباعة سند الصرف PDF',

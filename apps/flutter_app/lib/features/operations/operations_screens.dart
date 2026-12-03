@@ -247,6 +247,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Map<String, dynamic>? _data;
+  Map<String, dynamic>? _me;
   List<Map<String, dynamic>> _backups = [];
   bool _loading = true;
 
@@ -261,6 +262,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final api = ref.read(apiClientProvider).dio;
     try {
       final s = await api.get('/settings');
+      final meResp = await api.get('/auth/me');
       List<Map<String, dynamic>> b = [];
       if (ref.read(authProvider).user?.can('backup.manage') == true) {
         final br = await api.get('/backups');
@@ -268,11 +270,113 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
       setState(() {
         _data = Map<String, dynamic>.from(s.data);
+        _me = Map<String, dynamic>.from(meResp.data);
         _backups = b;
         _loading = false;
       });
     } catch (_) {
       setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _showChangePasswordDialog() async {
+    final curCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تغيير كلمة المرور'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: curCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور الحالية *')),
+            const SizedBox(height: 10),
+            TextField(controller: newCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (8+ أحرف) *')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تحديث')),
+        ],
+      ),
+    );
+    if (ok == true && curCtrl.text.isNotEmpty && newCtrl.text.length >= 8) {
+      try {
+        await ref.read(apiClientProvider).dio.post('/auth/change-password', data: {
+          'current_password': curCtrl.text,
+          'new_password': newCtrl.text,
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تغيير كلمة المرور بنجاح.')));
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تغيير كلمة المرور؛ تحقق من كلمة المرور الحالية.')));
+        }
+      }
+    }
+  }
+
+  Future<void> _show2faDialog() async {
+    final api = ref.read(apiClientProvider).dio;
+    final enabled = _me?['totp_enabled'] == true;
+    final codeCtrl = TextEditingController();
+
+    if (!enabled) {
+      final setupResp = await api.post('/auth/2fa/setup');
+      final secret = setupResp.data['secret'].toString();
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('تفعيل المصادقة الثنائية (2FA)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('1. أضف هذا المفتاح السري في تطبيق Authenticator:', style: TextStyle(fontSize: 12)),
+              const SizedBox(height: 6),
+              SelectableText(secret, style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codeCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: '2. أدخل الرمز السداسي للتأكيد *'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تفعيل')),
+          ],
+        ),
+      );
+      if (ok == true && codeCtrl.text.trim().length == 6) {
+        await api.post('/auth/2fa/enable', data: {'code': codeCtrl.text.trim()});
+        await _load();
+      }
+    } else {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('تعطيل المصادقة الثنائية (2FA)'),
+          content: TextField(
+            controller: codeCtrl,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'أدخل الرمز السداسي الحالي لتأكيد التعطيل *'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تعطيل')),
+          ],
+        ),
+      );
+      if (ok == true && codeCtrl.text.trim().length == 6) {
+        await api.post('/auth/2fa/disable', data: {'code': codeCtrl.text.trim()});
+        await _load();
+      }
     }
   }
 
@@ -306,6 +410,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.security_rounded, color: AkkadColors.royalBlue),
+                title: const Text('المصادقة الثنائية (TOTP 2FA)', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(_me?['totp_enabled'] == true ? 'مفعّلة لحسابك ✓' : 'غير مفعّلة — انقر للإعداد والتفعيل'),
+                trailing: ElevatedButton(
+                  onPressed: _show2faDialog,
+                  child: Text(_me?['totp_enabled'] == true ? 'تعطيل 2FA' : 'تفعيل 2FA'),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.key_rounded, color: AkkadColors.deepNavy),
+                title: const Text('تغيير كلمة المرور الشخصية', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('تحديث كلمة المرور وإلغاء الجلسات القديمة'),
+                trailing: OutlinedButton(
+                  onPressed: _showChangePasswordDialog,
+                  child: const Text('تغيير'),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),

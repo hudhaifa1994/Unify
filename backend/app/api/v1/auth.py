@@ -11,13 +11,14 @@ from app.core.security import (
     create_access_token,
     generate_refresh_token,
     generate_totp_secret,
+    hash_password,
     hash_refresh_token,
     utcnow,
     verify_password,
     verify_totp,
 )
 from app.models.auth import RefreshToken, User, UserRole
-from app.schemas.all_schemas import LoginRequest, RefreshRequest, TokenResponse, TotpCodeRequest
+from app.schemas.all_schemas import ChangePasswordRequest, LoginRequest, RefreshRequest, TokenResponse, TotpCodeRequest
 from app.services.audit_service import log_audit
 
 router = APIRouter(prefix="/auth", tags=["المصادقة والجلسات | Authentication"])
@@ -209,3 +210,19 @@ def disable_2fa(payload: TotpCodeRequest, user: User = Depends(get_current_user)
     log_audit(db, action="auth.2fa.disable", entity_type="user", entity_id=user.id, summary="تعطيل المصادقة الثنائية (2FA)", actor=user)
     db.commit()
     return {"totp_enabled": False, "message": "تم تعطيل المصادقة الثنائية."}
+
+
+@router.post("/change-password")
+def change_password(payload: ChangePasswordRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Self-service password change with current password verification & active refresh-token revocation."""
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="كلمة المرور الحالية غير صحيحة.")
+    if payload.current_password == payload.new_password:
+        raise HTTPException(status_code=400, detail="يجب أن تختلف كلمة المرور الجديدة عن الحالية.")
+    user.password_hash = hash_password(payload.new_password)
+    now = utcnow()
+    for rt in db.scalars(select(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))).all():
+        rt.revoked_at = now
+    log_audit(db, action="auth.change_password", entity_type="user", entity_id=user.id, summary="تغيير كلمة المرور بواسطة المستخدم", actor=user)
+    db.commit()
+    return {"message": "تم تغيير كلمة المرور بنجاح وتأمين الجلسات."}

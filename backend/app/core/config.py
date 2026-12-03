@@ -53,5 +53,14 @@ class Settings(BaseSettings):
     # Base currency default
     DEFAULT_BASE_CURRENCY: str = "SAR"
 
+    # Optional SMTP Email Alerts (safe no-op when SMTP_ENABLED is false or SMTP_HOST is empty)
+    SMTP_ENABLED: bool = False
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "noreply@alakkad-media.com"
+    SMTP_USE_TLS: bool = True
+
 
 settings = Settings()

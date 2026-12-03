@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Copy, FileDown, Film, Lock, Scale, ShieldCheck, ShieldOff } from 'lucide-react';
+import { CheckCircle2, Copy, FileDown, Film, KeyRound, Lock, Scale, ShieldCheck, ShieldOff } from 'lucide-react';
 import { apiRequest, buildDownloadUrl } from '../api/client';
 import { formatMoney } from '../components/ui';
 
@@ -446,6 +446,76 @@ export function TwoFactorSettingsCard() {
           </div>
         </form>
       )}
+    </div>
+  );
+}
+
+export function ChangePasswordCard() {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg('');
+    setErr('');
+    if (newPassword.length < 8) {
+      setErr('يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setErr('تأكيد كلمة المرور الجديدة غير متطابق.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await apiRequest('/auth/change-password', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword },
+      });
+      setMsg(res.message || 'تم تغيير كلمة المرور بنجاح.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (ex: any) {
+      setErr(ex.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="panel" style={{ marginTop: 18 }}>
+      <div className="panel-head">
+        <h3 className="panel-title">
+          <KeyRound size={16} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
+          تغيير كلمة المرور الشخصية
+        </h3>
+      </div>
+      {msg && <div className="alert-banner alert-success" style={{ marginBottom: 10 }}>{msg}</div>}
+      {err && <div className="alert-banner alert-danger" style={{ marginBottom: 10 }}>{err}</div>}
+      <form onSubmit={handleSubmit}>
+        <div className="form-grid">
+          <div className="field">
+            <label>كلمة المرور الحالية *</label>
+            <input type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>كلمة المرور الجديدة (8 أحرف فأكثر) *</label>
+            <input type="password" required minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>تأكيد كلمة المرور الجديدة *</label>
+            <input type="password" required minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+          </div>
+        </div>
+        <button className="btn" type="submit" disabled={saving}>
+          {saving ? 'جارٍ التحديث...' : 'تحديث كلمة المرور وتأمين الجلسات'}
+        </button>
+      </form>
     </div>
   );
 }

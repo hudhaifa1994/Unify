@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/network/api_client.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
 
@@ -32,6 +33,48 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _passCtrl.text,
           totpCode: _totpCtrl.text.trim().isNotEmpty ? _totpCtrl.text.trim() : null,
         );
+  }
+
+  Future<void> _showServerConfigDialog() async {
+    final api = ref.read(apiClientProvider);
+    final urlCtrl = TextEditingController(text: api.baseUrl);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إعدادات رابط خادم الشركة (API Server)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'أدخل رابط واجهة البرمجة لخادم شركة العقاد (مثال: https://accounting.alakkad-media.com/api/v1):',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: urlCtrl,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(
+                labelText: 'Server API Base URL',
+                hintText: 'https://accounting.alakkad-media.com/api/v1',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ الرابط')),
+        ],
+      ),
+    );
+    if (saved == true && urlCtrl.text.trim().isNotEmpty) {
+      await api.setBaseUrl(urlCtrl.text.trim());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تم تحديث عنوان الخادم إلى: ${api.baseUrl}')),
+        );
+      }
+    }
   }
 
   @override
@@ -111,6 +154,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                             : const Text('تسجيل الدخول الآمن'),
                       ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton.icon(
+                      onPressed: _showServerConfigDialog,
+                      icon: const Icon(Icons.dns_rounded, size: 16),
+                      label: const Text('إعداد رابط خادم الشركة (Server URL)', style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),

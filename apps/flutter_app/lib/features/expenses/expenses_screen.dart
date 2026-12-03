@@ -17,6 +17,7 @@ class ExpensesScreen extends ConsumerStatefulWidget {
 class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
   List<Map<String, dynamic>> _items = [];
   List<Map<String, dynamic>> _programs = [];
+  List<Map<String, dynamic>> _vendors = [];
   String _statusFilter = '';
   bool _loading = true;
 
@@ -32,9 +33,15 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
       final api = ref.read(apiClientProvider).dio;
       final q = _statusFilter.isNotEmpty ? '?status=$_statusFilter' : '';
       final results = await Future.wait([api.get('/expenses$q'), api.get('/programs')]);
+      List<Map<String, dynamic>> vendors = [];
+      try {
+        final vr = await api.get('/vendors');
+        vendors = List<Map<String, dynamic>>.from(vr.data);
+      } catch (_) {}
       setState(() {
         _items = List<Map<String, dynamic>>.from(results[0].data);
         _programs = List<Map<String, dynamic>>.from(results[1].data);
+        _vendors = vendors;
         _loading = false;
       });
     } catch (_) {
@@ -62,6 +69,9 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     final amountCtrl = TextEditingController();
     final receiverCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    final episodeCtrl = TextEditingController();
+    final shootDayCtrl = TextEditingController();
+    int? vendorId;
     String paymentMethod = 'cash';
     bool initialized = false;
 
@@ -100,7 +110,45 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                   const SizedBox(height: 10),
                   TextField(controller: amountCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'المبلغ ($currency) *')),
                   const SizedBox(height: 10),
+                  if (_vendors.isNotEmpty) ...[
+                    DropdownButtonFormField<int?>(
+                      value: vendorId,
+                      decoration: const InputDecoration(labelText: 'مورد مسجّل (اختياري)'),
+                      items: [
+                        const DropdownMenuItem<int?>(value: null, child: Text('— إدخال المستلم يدوياً —')),
+                        ..._vendors.map((v) => DropdownMenuItem<int?>(value: v['id'] as int, child: Text('${v['name']} (${v['code']})'))),
+                      ],
+                      onChanged: (v) {
+                        setS(() => vendorId = v);
+                        if (v != null) {
+                          final match = _vendors.firstWhere((x) => x['id'] == v);
+                          receiverCtrl.text = match['name'].toString();
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   TextField(controller: receiverCtrl, decoration: const InputDecoration(labelText: 'المستلم / المورد *')),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: episodeCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'رقم الحلقة (اختياري)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: shootDayCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'يوم التصوير (اختياري)'),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     value: paymentMethod,
@@ -127,13 +175,18 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     );
 
     if (saved == true && budgetItemId != null && amountCtrl.text.trim().isNotEmpty) {
-      final payload = {
+      final epNum = int.tryParse(episodeCtrl.text.trim());
+      final dayNum = int.tryParse(shootDayCtrl.text.trim());
+      final payload = <String, dynamic>{
         'program_id': programId,
         'budget_item_id': budgetItemId,
+        'vendor_id': vendorId,
         'amount': amountCtrl.text.trim(),
         'currency_code': currency,
         'receiver_name': receiverCtrl.text.trim(),
         'payment_method': paymentMethod,
+        'episode_number': epNum,
+        'shooting_day': dayNum,
         'description': descCtrl.text.trim(),
         'submit_immediately': true,
       };
@@ -248,6 +301,25 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                                     AkkadStatusBadge(status: st),
                                   ],
                                 ),
+                                if (e['episode_number'] != null || e['shooting_day'] != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Wrap(
+                                      spacing: 6,
+                                      children: [
+                                        if (e['episode_number'] != null)
+                                          Chip(
+                                            label: Text('حلقة #${e['episode_number']}', style: const TextStyle(fontSize: 11)),
+                                            visualDensity: VisualDensity.compact,
+                                          ),
+                                        if (e['shooting_day'] != null)
+                                          Chip(
+                                            label: Text('يوم تصوير #${e['shooting_day']}', style: const TextStyle(fontSize: 11)),
+                                            visualDensity: VisualDensity.compact,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
                                 const SizedBox(height: 4),
                                 Text('${e['expense_date']} • ${e['program_name']} • ${e['budget_item_name']}'),
                                 Text('${e['description']}', style: const TextStyle(color: AkkadColors.textMuted)),

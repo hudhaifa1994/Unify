@@ -23,8 +23,8 @@ Pop-Location
 $ISCC = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (Test-Path $ISCC) {
     Write-Host "4. Building Windows Installer (.exe) via Inno Setup..." -ForegroundColor Cyan
-    & $ISCC "$PSScriptRoot\windows_installer.iss"
-    Write-Host "Installer created in dist\windows\" -ForegroundColor Green
+    & $ISCC "$PSScriptRoot\windows\al_akkad_installer.iss"
+    Write-Host "Installer created in dist\windows-installer\" -ForegroundColor Green
 } else {
     Write-Host "Inno Setup not found at $ISCC. Release binary is ready at apps\flutter_app\build\windows\x64\runner\Release\" -ForegroundColor Yellow
 }

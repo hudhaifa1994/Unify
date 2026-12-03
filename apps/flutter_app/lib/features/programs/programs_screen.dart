@@ -103,6 +103,7 @@ class _ProgramDetailScreenState extends ConsumerState<ProgramDetailScreen> with 
   late final TabController _tabCtrl;
   Map<String, dynamic>? _detail;
   Map<String, dynamic>? _teamData;
+  Map<String, dynamic>? _episodeCosting;
   List<Map<String, dynamic>> _expenses = [];
   List<Map<String, dynamic>> _advances = [];
   List<Map<String, dynamic>> _attachments = [];
@@ -111,7 +112,7 @@ class _ProgramDetailScreenState extends ConsumerState<ProgramDetailScreen> with 
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 8, vsync: this);
+    _tabCtrl = TabController(length: 9, vsync: this);
     _loadAll();
   }
 
@@ -124,6 +125,7 @@ class _ProgramDetailScreenState extends ConsumerState<ProgramDetailScreen> with 
         dio.get('/expenses', queryParameters: {'program_id': widget.programId}),
         dio.get('/advances', queryParameters: {'program_id': widget.programId}),
         dio.get('/attachments', queryParameters: {'program_id': widget.programId}),
+        dio.get('/programs/${widget.programId}/episode-costing'),
       ]);
       if (mounted) {
         setState(() {
@@ -132,6 +134,7 @@ class _ProgramDetailScreenState extends ConsumerState<ProgramDetailScreen> with 
           _expenses = List<Map<String, dynamic>>.from(results[2].data);
           _advances = List<Map<String, dynamic>>.from(results[3].data);
           _attachments = List<Map<String, dynamic>>.from(results[4].data);
+          _episodeCosting = Map<String, dynamic>.from(results[5].data);
           _loading = false;
         });
       }
@@ -166,6 +169,7 @@ class _ProgramDetailScreenState extends ConsumerState<ProgramDetailScreen> with 
           tabs: const [
             Tab(text: 'نظرة عامة'),
             Tab(text: 'الميزانية'),
+            Tab(text: 'تكلفة الحلقات والتصوير'),
             Tab(text: 'المصروفات'),
             Tab(text: 'فريق العمل'),
             Tab(text: 'المستحقات والدفعات'),
@@ -205,7 +209,53 @@ class _ProgramDetailScreenState extends ConsumerState<ProgramDetailScreen> with 
                     );
                   },
                 ),
-                // 3. Expenses
+                // 3. Episode & Shooting-Day Costing
+                ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    AkkadKpiCard(
+                      label: 'الميزانية المخططة لكل حلقة',
+                      value: formatMoney(_episodeCosting?['planned_budget_per_episode'] ?? 0, currency: cur),
+                      icon: Icons.movie_creation_rounded,
+                    ),
+                    AkkadKpiCard(
+                      label: 'مصروفات عامة غير مرتبطة بحلقة',
+                      value: formatMoney(_episodeCosting?['unassigned_cost'] ?? 0, currency: cur),
+                      icon: Icons.category_rounded,
+                      accent: AkkadColors.orange,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('تفاصيل الحلقات', style: TextStyle(fontWeight: FontWeight.w800)),
+                    ...List<Map<String, dynamic>>.from(_episodeCosting?['episodes'] ?? const []).map((ep) => Card(
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: ep['over_budget'] == true ? AkkadColors.danger : AkkadColors.success,
+                              child: Text('#${ep['episode_number']}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                            ),
+                            title: Text('الحلقة #${ep['episode_number']} — الفعلي: ${formatMoney(ep['actual_cost'], currency: cur)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text('المخطط: ${formatMoney(ep['planned_budget'], currency: cur)} • الانحراف: ${formatMoney(ep['variance'], currency: cur)}'),
+                            trailing: Text(
+                              ep['over_budget'] == true ? 'تجاوز' : 'ضمن الميزانية',
+                              style: TextStyle(
+                                color: ep['over_budget'] == true ? AkkadColors.danger : AkkadColors.success,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        )),
+                    const SizedBox(height: 10),
+                    const Text('أيام التصوير', style: TextStyle(fontWeight: FontWeight.w800)),
+                    ...List<Map<String, dynamic>>.from(_episodeCosting?['shooting_days'] ?? const []).map((sd) => Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.videocam_rounded, color: AkkadColors.royalBlue),
+                            title: Text('يوم التصوير #${sd['shooting_day']}'),
+                            subtitle: Text('عدد المصروفات: ${sd['expenses_count']}'),
+                            trailing: Text(formatMoney(sd['actual_cost'], currency: cur), style: const TextStyle(fontWeight: FontWeight.w800)),
+                          ),
+                        )),
+                  ],
+                ),
+                // 4. Expenses
                 ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: _expenses.length,
