@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.venv/
+
+# Node / Web
+apps/web/node_modules/
+apps/web/dist/
+
+# Flutter
+apps/flutter_app/.dart_tool/
+apps/flutter_app/build/
+
+# Runtime local DB / backups / attachments
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+backend/data/backups/
+backend/data/attachments/
+backend/storage/
+backend/backups/
+deploy/.env
+*.log
