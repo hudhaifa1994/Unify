@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   backend-test:
     name: Backend API Tests & Coverage (>=80%)
@@ -64,12 +67,28 @@ jobs:
           cp -r ../../assets/branding/android/mipmap-* android/app/src/main/res/
           flutter build apk --release
           flutter build appbundle --release
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/AlAkkadAccounting-v1.0.0.apk
       - uses: actions/upload-artifact@v4
         with:
           name: al-akkad-android-release
           path: |
+            apps/flutter_app/build/app/outputs/flutter-apk/AlAkkadAccounting-v1.0.0.apk
             apps/flutter_app/build/app/outputs/flutter-apk/app-release.apk
             apps/flutter_app/build/app/outputs/bundle/release/app-release.aab
+      - name: Publish Direct Download APK Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0-android"
+          APK="apps/flutter_app/build/app/outputs/flutter-apk/AlAkkadAccounting-v1.0.0.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --target "${{ github.sha }}" \
+              --title "العقاد – النظام المحاسبي (Android APK v1.0.0)" \
+              --notes "نسخة الأندرويد الجاهزة للتثبيت المباشر على الهاتف الجوال (AlAkkadAccounting-v1.0.0.apk) — تدعم الخزينة والموردين والربحية وميزان المراجعة وتحليل الحلقات والمصادقة الثنائية والوضع الليلي وتغيير رابط الخادم من شاشة الدخول."
+          fi
 
   flutter-windows:
     name: Flutter Windows x64 Desktop Build
