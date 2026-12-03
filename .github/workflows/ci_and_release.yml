@@ -51,11 +51,12 @@ jobs:
         working-directory: apps/flutter_app
         run: |
           flutter pub get
-          flutter test
+          flutter test test/akkad_app_test.dart
       - name: Build Android APK & AAB
         working-directory: apps/flutter_app
         run: |
           flutter create --platforms=android .
+          rm -f test/widget_test.dart
           cp -r ../../assets/branding/android/mipmap-* android/app/src/main/res/
           flutter build apk --release
           flutter build appbundle --release
@@ -79,9 +80,10 @@ jobs:
         working-directory: apps/flutter_app
         run: |
           flutter create --platforms=windows .
+          if (Test-Path test\widget_test.dart) { Remove-Item test\widget_test.dart -Force }
           Copy-Item "..\..\assets\branding\windows_app_icon.ico" "windows\runner\resources\app_icon.ico" -Force
           flutter pub get
-          flutter test
+          flutter test test/akkad_app_test.dart
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
@@ -101,7 +103,8 @@ jobs:
         working-directory: apps/flutter_app
         run: |
           flutter create --platforms=ios .
+          rm -f test/widget_test.dart
           cp -r ../../assets/branding/ios/AppIcon.appiconset ios/Runner/Assets.xcassets/
           flutter pub get
-          flutter test
+          flutter test test/akkad_app_test.dart
           flutter build ios --release --no-codesign

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:al_akkad_accounting/core/auth/auth_provider.dart';
 import 'package:al_akkad_accounting/core/sync/offline_sync_service.dart';
 import 'package:al_akkad_accounting/core/theme/akkad_theme.dart';
 import 'package:al_akkad_accounting/shared/widgets/akkad_widgets.dart';
 
 void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
   test('Official Al Akkad brand colors match specification', () {
     expect(AkkadColors.deepNavy, const Color(0xFF071D49));
     expect(AkkadColors.royalBlue, const Color(0xFF0755B8));

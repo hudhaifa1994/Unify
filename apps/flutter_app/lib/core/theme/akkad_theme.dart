@@ -47,7 +47,7 @@ class AkkadTheme {
         elevation: 0,
         centerTitle: false,
       ),
-      cardTheme: CardThemeData(
+      cardTheme: CardTheme(
         color: AkkadColors.white,
         elevation: 0.5,
         shape: RoundedRectangleBorder(
