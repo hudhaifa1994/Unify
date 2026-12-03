@@ -25,7 +25,7 @@ class LocalStandaloneEngine {
     } catch (_) {
       // Fall back to fresh in-memory seed (e.g. unit test environment)
     }
-    _db = _seedInitialDb();
+    _db = Map<String, dynamic>.from(jsonDecode(jsonEncode(_seedInitialDb())) as Map);
     _loaded = true;
     await _persist();
   }
@@ -40,7 +40,7 @@ class LocalStandaloneEngine {
   }
 
   Future<void> resetDemoData() async {
-    _db = _seedInitialDb();
+    _db = Map<String, dynamic>.from(jsonDecode(jsonEncode(_seedInitialDb())) as Map);
     _loaded = true;
     await _persist();
   }

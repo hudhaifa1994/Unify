@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:al_akkad_accounting/core/auth/auth_provider.dart';
 import 'package:al_akkad_accounting/core/network/local_standalone_engine.dart';
 import 'package:al_akkad_accounting/core/sync/offline_sync_service.dart';
@@ -72,6 +73,7 @@ void main() {
   });
 
   test('LocalStandaloneEngine supports full offline accounting workflow & balanced GL', () async {
+    SharedPreferences.setMockInitialValues({});
     final engine = LocalStandaloneEngine();
     final login = await engine.handleRequest(
       RequestOptions(path: '/auth/login', method: 'POST', data: {'username': 'admin', 'password': r'Admin@2026!'}),
