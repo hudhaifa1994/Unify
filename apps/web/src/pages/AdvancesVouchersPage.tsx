@@ -6,6 +6,9 @@ import { formatMoney, Modal, PAYMENT_METHOD_LABELS, StatusBadge } from '../compo
 export function AdvancesPage({ can }: { can: (perm: string) => boolean }) {
   const [advances, setAdvances] = useState<any[]>([]);
   const [programs, setPrograms] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [filterProgram, setFilterProgram] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
   const [progItems, setProgItems] = useState<any[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [detailTarget, setDetailTarget] = useState<any>(null);
@@ -15,14 +18,22 @@ export function AdvancesPage({ can }: { can: (perm: string) => boolean }) {
   const [settleForm, setSettleForm] = useState({ settlement_type: 'expense', amount: '', budget_item_id: '', receipt_number: '', description: '' });
 
   const load = async () => {
-    const [a, p] = await Promise.all([apiRequest('/advances'), apiRequest('/programs')]);
+    const qs = new URLSearchParams();
+    if (filterProgram) qs.set('program_id', filterProgram);
+    if (filterStatus) qs.set('status', filterStatus);
+    const [a, p, m] = await Promise.all([
+      apiRequest(`/advances${qs.toString() ? `?${qs}` : ''}`),
+      apiRequest('/programs'),
+      apiRequest('/team/members').catch(() => []),
+    ]);
     setAdvances(a);
     setPrograms(p);
+    setMembers(m);
   };
 
   useEffect(() => {
     load();
-  }, []);
+  }, [filterProgram, filterStatus]);
 
   const onProgChange = async (pid: string) => {
     setForm((f) => ({ ...f, program_id: pid, budget_item_id: '' }));
@@ -60,6 +71,21 @@ export function AdvancesPage({ can }: { can: (perm: string) => boolean }) {
       </div>
 
       <div className="panel">
+        <div className="actions-row" style={{ marginBottom: 14 }}>
+          <select value={filterProgram} onChange={(e) => setFilterProgram(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+            <option value="">جميع البرامج</option>
+            {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+            <option value="">جميع الحالات</option>
+            <option value="pending_approval">بانتظار الاعتماد</option>
+            <option value="approved">معتمدة بانتظار الصرف</option>
+            <option value="disbursed">مصروفة / قائمة</option>
+            <option value="partially_settled">مسوّاة جزئياً</option>
+            <option value="settled">مسوّاة بالكامل</option>
+            <option value="cancelled">ملغاة</option>
+          </select>
+        </div>
         <div className="table-wrap">
           <table>
             <thead>
@@ -175,7 +201,13 @@ export function AdvancesPage({ can }: { can: (perm: string) => boolean }) {
                   {progItems.map((it) => <option key={it.budget_item_id} value={it.budget_item_id}>{it.name_ar} (متاح: {formatMoney(it.remaining_available_for_commitment)})</option>)}
                 </select>
               </div>
-              <div className="field"><label>المستفيد *</label><input required value={form.beneficiary_name} onChange={(e) => setForm({ ...form, beneficiary_name: e.target.value })} /></div>
+              <div className="field">
+                <label>المستفيد (اكتب اسماً أو اختر من الفريق) *</label>
+                <input list="team-members-list" required value={form.beneficiary_name} onChange={(e) => setForm({ ...form, beneficiary_name: e.target.value })} />
+                <datalist id="team-members-list">
+                  {members.map((m) => <option key={m.id} value={m.full_name} />)}
+                </datalist>
+              </div>
               <div className="field"><label>المبلغ ({form.currency_code}) *</label><input type="number" step="0.01" min="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div>
               <div className="field"><label>موعد التسوية المتوقع</label><input type="date" value={form.due_settlement_date} onChange={(e) => setForm({ ...form, due_settlement_date: e.target.value })} /></div>
             </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCircle, Database, Download, Plus, RefreshCw, ShieldCheck, Upload, UserPlus } from 'lucide-react';
+import { Bell, CheckCircle, Database, Download, Edit3, KeyRound, Plus, RefreshCw, Save, ShieldCheck, Upload, UserPlus } from 'lucide-react';
 import { apiRequest, buildDownloadUrl } from '../api/client';
 import { Modal, StatusBadge } from '../components/ui';
 
@@ -7,13 +7,20 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
   const [tab, setTab] = useState<'users' | 'roles' | 'approvals' | 'audit'>('users');
   const [users, setUsers] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
+  const [programs, setPrograms] = useState<any[]>([]);
   const [allPermissions, setAllPermissions] = useState<any[]>([]);
   const [approvals, setApprovals] = useState<any[]>([]);
+  const [approvalStatus, setApprovalStatus] = useState('pending');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditSearch, setAuditSearch] = useState('');
+
+  // Modals
   const [showAddUser, setShowAddUser] = useState(false);
+  const [editUser, setEditUser] = useState<any>(null);
+  const [userForm, setUserForm] = useState({ username: '', email: '', full_name: '', phone: '', password: '', role_id: '', program_id: '' });
   const [showAddRole, setShowAddRole] = useState(false);
-  const [userForm, setUserForm] = useState({ username: '', email: '', full_name: '', phone: '', password: '', role_id: '' });
-  const [roleForm, setRoleForm] = useState({ code: '', name_ar: '', description: '', permission_codes: [] as string[] });
+  const [editRole, setEditRole] = useState<any>(null);
+  const [roleForm, setRoleForm] = useState({ code: '', name_ar: '', name_en: '', description: '', permission_codes: [] as string[] });
 
   const load = async () => {
     const tasks: Promise<any>[] = [];
@@ -21,29 +28,50 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
       tasks.push(apiRequest('/users').then(setUsers));
       tasks.push(apiRequest('/roles').then(setRoles));
       tasks.push(apiRequest('/permissions').then(setAllPermissions));
+      tasks.push(apiRequest('/programs').then(setPrograms));
     }
-    if (can('approvals.view')) tasks.push(apiRequest('/approvals?status=pending').then(setApprovals));
-    if (can('audit.view')) tasks.push(apiRequest('/audit-logs?limit=80').then(setAuditLogs));
+    if (can('approvals.view')) tasks.push(apiRequest(`/approvals?status=${approvalStatus}`).then(setApprovals));
+    if (can('audit.view')) tasks.push(apiRequest('/audit-logs?limit=150').then(setAuditLogs));
     await Promise.allSettled(tasks);
   };
 
   useEffect(() => {
     load();
-  }, []);
+  }, [approvalStatus]);
+
+  const filteredAudit = auditLogs.filter((l) => {
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${l.actor_username} ${l.action} ${l.entity_type} ${l.summary}`.toLowerCase().includes(q);
+  });
 
   return (
     <div>
       <div className="page-head">
         <div>
           <h2 className="page-title">المستخدمون والصلاحيات وسجل التدقيق</h2>
-          <p className="page-sub">نظام صلاحيات RBAC حقيقي مُنفّذ على مستوى الخادم مع سلسلة الموافقات وسجل تدقيق غير قابل للتعديل</p>
+          <p className="page-sub">نظام صلاحيات RBAC حقيقي مُنفّذ على مستوى الخادم مع سلسلة الموافقات وتقييد نطاق البرامج وسجل تدقيق غير قابل للتعديل</p>
         </div>
         {can('users.manage') && (
           <div className="actions-row">
-            <button className="btn btn-secondary" onClick={() => setShowAddRole(true)}>
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                setEditRole(null);
+                setRoleForm({ code: '', name_ar: '', name_en: '', description: '', permission_codes: [] });
+                setShowAddRole(true);
+              }}
+            >
               <Plus size={16} /> إنشاء دور مخصص
             </button>
-            <button className="btn" onClick={() => setShowAddUser(true)}>
+            <button
+              className="btn"
+              onClick={() => {
+                setEditUser(null);
+                setUserForm({ username: '', email: '', full_name: '', phone: '', password: '', role_id: '', program_id: '' });
+                setShowAddUser(true);
+              }}
+            >
               <UserPlus size={16} /> إنشاء مستخدم جديد
             </button>
           </div>
@@ -53,7 +81,7 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
       <div className="tabs">
         <button className={`tab-btn ${tab === 'users' ? 'active' : ''}`} onClick={() => setTab('users')}>المستخدمون ({users.length})</button>
         <button className={`tab-btn ${tab === 'roles' ? 'active' : ''}`} onClick={() => setTab('roles')}>الأدوار والصلاحيات ({roles.length})</button>
-        <button className={`tab-btn ${tab === 'approvals' ? 'active' : ''}`} onClick={() => setTab('approvals')}>طلبات الاعتماد المعلقة ({approvals.length})</button>
+        <button className={`tab-btn ${tab === 'approvals' ? 'active' : ''}`} onClick={() => setTab('approvals')}>طلبات الاعتماد ({approvals.length})</button>
         <button className={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onClick={() => setTab('audit')}>سجل التدقيق ({auditLogs.length})</button>
       </div>
 
@@ -61,27 +89,51 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
         <div className="panel">
           <div className="table-wrap">
             <table>
-              <thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>البريد</th><th>الأدوار</th><th>الحالة</th><th>آخر دخول</th><th>إجراء</th></tr></thead>
+              <thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>البريد</th><th>الأدوار والنطاق</th><th>الحالة</th><th>آخر دخول</th><th>إجراء</th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
                     <td><strong>{u.username}</strong></td>
                     <td>{u.full_name}</td>
                     <td>{u.email}</td>
-                    <td>{u.roles.map((r: any) => r.name_ar).join('، ') || '—'}</td>
+                    <td>
+                      {u.roles.map((r: any) => `${r.name_ar}${r.program_id ? ` (برنامج #${r.program_id})` : ''}`).join('، ') || '—'}
+                    </td>
                     <td><StatusBadge status={u.is_active ? 'active' : 'cancelled'} /></td>
                     <td>{u.last_login_at ? u.last_login_at.slice(0, 16).replace('T', ' ') : '—'}</td>
-                    <td>
-                      {can('users.manage') && !u.is_superuser && (
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={async () => {
-                            await apiRequest(`/users/${u.id}`, { method: 'PATCH', body: { is_active: !u.is_active } });
-                            load();
-                          }}
-                        >
-                          {u.is_active ? 'تعطيل' : 'تفعيل'}
-                        </button>
+                    <td className="actions-row">
+                      {can('users.manage') && (
+                        <>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setEditUser(u);
+                              setUserForm({
+                                username: u.username,
+                                email: u.email,
+                                full_name: u.full_name,
+                                phone: u.phone || '',
+                                password: '',
+                                role_id: u.roles?.[0]?.id ? String(u.roles[0].id) : '',
+                                program_id: u.roles?.[0]?.program_id ? String(u.roles[0].program_id) : '',
+                              });
+                              setShowAddUser(true);
+                            }}
+                          >
+                            <Edit3 size={13} /> تعديل
+                          </button>
+                          {!u.is_superuser && (
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={async () => {
+                                await apiRequest(`/users/${u.id}`, { method: 'PATCH', body: { is_active: !u.is_active } });
+                                load();
+                              }}
+                            >
+                              {u.is_active ? 'تعطيل' : 'تفعيل'}
+                            </button>
+                          )}
+                        </>
                       )}
                     </td>
                   </tr>
@@ -97,8 +149,31 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
           {roles.map((r) => (
             <div key={r.id} className="panel" style={{ marginBottom: 0 }}>
               <div className="panel-head">
-                <h3 className="panel-title">{r.name_ar} ({r.code})</h3>
-                <span className="badge badge-info">{r.permissions.length} صلاحية</span>
+                <div>
+                  <h3 className="panel-title">{r.name_ar} ({r.code})</h3>
+                  <span style={{ fontSize: 11.5, color: '#64748B' }}>{r.is_system ? 'دور نظام افتراضي' : 'دور مخصص'}</span>
+                </div>
+                <div className="actions-row">
+                  <span className="badge badge-info">{r.permissions.length} صلاحية</span>
+                  {can('users.manage') && (
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setEditRole(r);
+                        setRoleForm({
+                          code: r.code,
+                          name_ar: r.name_ar,
+                          name_en: r.name_en || r.code,
+                          description: r.description || '',
+                          permission_codes: [...r.permissions],
+                        });
+                        setShowAddRole(true);
+                      }}
+                    >
+                      <Edit3 size={13} /> الصلاحيات
+                    </button>
+                  )}
+                </div>
               </div>
               <p style={{ fontSize: 13, color: '#64748B', marginTop: 0 }}>{r.description}</p>
             </div>
@@ -108,9 +183,16 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
 
       {tab === 'approvals' && (
         <div className="panel">
+          <div className="actions-row" style={{ marginBottom: 14 }}>
+            <select value={approvalStatus} onChange={(e) => setApprovalStatus(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+              <option value="pending">طلبات معلقة بانتظار القرار</option>
+              <option value="approved">طلبات معتمدة</option>
+              <option value="rejected">طلبات مرفوضة</option>
+            </select>
+          </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>التاريخ</th><th>العنوان</th><th>البرنامج</th><th>الملخص</th><th>مقدم الطلب</th><th>إجراء</th></tr></thead>
+              <thead><tr><th>التاريخ</th><th>العنوان</th><th>البرنامج</th><th>الملخص</th><th>مقدم الطلب</th><th>الحالة / إجراء</th></tr></thead>
               <tbody>
                 {approvals.map((r) => (
                   <tr key={r.id}>
@@ -120,7 +202,7 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
                     <td>{r.summary}</td>
                     <td>{r.requested_by_name}</td>
                     <td className="actions-row">
-                      {can('approvals.decide') && (
+                      {r.status === 'pending' && can('approvals.decide') ? (
                         <>
                           <button className="btn btn-gold btn-sm" onClick={async () => { await apiRequest(`/approvals/${r.id}/approve`, { method: 'POST', body: {} }); load(); }}>اعتماد</button>
                           <button
@@ -135,11 +217,13 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
                             رفض
                           </button>
                         </>
+                      ) : (
+                        <StatusBadge status={r.status} />
                       )}
                     </td>
                   </tr>
                 ))}
-                {!approvals.length && <tr><td colSpan={6} className="empty-state">لا توجد طلبات اعتماد معلقة حالياً.</td></tr>}
+                {!approvals.length && <tr><td colSpan={6} className="empty-state">لا توجد طلبات مطابقة.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -148,11 +232,19 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
 
       {tab === 'audit' && (
         <div className="panel">
+          <div className="actions-row" style={{ marginBottom: 14 }}>
+            <input
+              placeholder="بحث في سجل التدقيق (المستخدم، الإجراء، الكيان، الملخص)..."
+              value={auditSearch}
+              onChange={(e) => setAuditSearch(e.target.value)}
+              style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', minWidth: 320, fontFamily: 'inherit' }}
+            />
+          </div>
           <div className="table-wrap">
             <table>
               <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>الكيان</th><th>الملخص</th></tr></thead>
               <tbody>
-                {auditLogs.map((l) => (
+                {filteredAudit.map((l) => (
                   <tr key={l.id}>
                     <td>{l.created_at.slice(0, 19).replace('T', ' ')}</td>
                     <td><strong>{l.actor_username}</strong></td>
@@ -168,23 +260,39 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
       )}
 
       {showAddUser && (
-        <Modal title="إنشاء حساب مستخدم جديد" onClose={() => setShowAddUser(false)}>
+        <Modal title={editUser ? `تعديل المستخدم: ${editUser.username}` : 'إنشاء حساب مستخدم جديد'} onClose={() => setShowAddUser(false)}>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                await apiRequest('/users', {
-                  method: 'POST',
-                  body: {
-                    username: userForm.username,
-                    email: userForm.email,
-                    full_name: userForm.full_name,
-                    phone: userForm.phone || null,
-                    password: userForm.password,
-                    role_ids: userForm.role_id ? [Number(userForm.role_id)] : [],
-                  },
-                });
+                if (editUser) {
+                  await apiRequest(`/users/${editUser.id}`, {
+                    method: 'PATCH',
+                    body: {
+                      full_name: userForm.full_name,
+                      email: userForm.email,
+                      phone: userForm.phone || null,
+                      password: userForm.password || null,
+                      role_ids: userForm.role_id ? [Number(userForm.role_id)] : undefined,
+                      program_id: userForm.program_id ? Number(userForm.program_id) : null,
+                    },
+                  });
+                } else {
+                  await apiRequest('/users', {
+                    method: 'POST',
+                    body: {
+                      username: userForm.username,
+                      email: userForm.email,
+                      full_name: userForm.full_name,
+                      phone: userForm.phone || null,
+                      password: userForm.password,
+                      role_ids: userForm.role_id ? [Number(userForm.role_id)] : [],
+                      program_id: userForm.program_id ? Number(userForm.program_id) : null,
+                    },
+                  });
+                }
                 setShowAddUser(false);
+                setEditUser(null);
                 load();
               } catch (ex: any) {
                 alert(ex.message);
@@ -192,32 +300,50 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
             }}
           >
             <div className="form-grid">
-              <div className="field"><label>اسم المستخدم *</label><input required value={userForm.username} onChange={(e) => setUserForm({ ...userForm, username: e.target.value })} /></div>
+              {!editUser && <div className="field"><label>اسم المستخدم *</label><input required value={userForm.username} onChange={(e) => setUserForm({ ...userForm, username: e.target.value })} /></div>}
               <div className="field"><label>الاسم الكامل *</label><input required value={userForm.full_name} onChange={(e) => setUserForm({ ...userForm, full_name: e.target.value })} /></div>
               <div className="field"><label>البريد الإلكتروني *</label><input type="email" required value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} /></div>
-              <div className="field"><label>كلمة المرور (8 أحرف+) *</label><input type="password" required minLength={8} value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} /></div>
+              <div className="field"><label>رقم الهاتف</label><input value={userForm.phone} onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })} /></div>
+              <div className="field">
+                <label>{editUser ? 'كلمة مرور جديدة (اتركه فارغاً للإبقاء)' : 'كلمة المرور (8 أحرف+) *'}</label>
+                <input type="password" required={!editUser} minLength={editUser ? undefined : 8} value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
+              </div>
               <div className="field">
                 <label>الدور الوظيفي في النظام *</label>
-                <select required value={userForm.role_id} onChange={(e) => setUserForm({ ...userForm, role_id: e.target.value })}>
+                <select required={!editUser} value={userForm.role_id} onChange={(e) => setUserForm({ ...userForm, role_id: e.target.value })}>
                   <option value="">اختر الدور...</option>
                   {roles.map((r) => <option key={r.id} value={r.id}>{r.name_ar}</option>)}
                 </select>
               </div>
+              <div className="field">
+                <label>نطاق البرامج (اختياري)</label>
+                <select value={userForm.program_id} onChange={(e) => setUserForm({ ...userForm, program_id: e.target.value })}>
+                  <option value="">صلاحية شاملة على جميع البرامج</option>
+                  {programs.map((p) => <option key={p.id} value={p.id}>حصر على برنامج: {p.name}</option>)}
+                </select>
+              </div>
             </div>
-            <button className="btn" type="submit">إنشاء المستخدم</button>
+            <button className="btn" type="submit">{editUser ? 'حفظ التعديلات' : 'إنشاء المستخدم'}</button>
           </form>
         </Modal>
       )}
 
       {showAddRole && (
-        <Modal title="إنشاء دور صلاحيات مخصص (Custom RBAC Role)" onClose={() => setShowAddRole(false)}>
+        <Modal title={editRole ? `تعديل صلاحيات الدور: ${editRole.name_ar}` : 'إنشاء دور صلاحيات مخصص (Custom RBAC Role)'} onClose={() => setShowAddRole(false)}>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                await apiRequest('/roles', { method: 'POST', body: roleForm });
+                if (editRole) {
+                  await apiRequest(`/roles/${editRole.id}/permissions`, {
+                    method: 'PUT',
+                    body: { name_ar: roleForm.name_ar, description: roleForm.description, permission_codes: roleForm.permission_codes },
+                  });
+                } else {
+                  await apiRequest('/roles', { method: 'POST', body: roleForm });
+                }
                 setShowAddRole(false);
-                setRoleForm({ code: '', name_ar: '', description: '', permission_codes: [] });
+                setEditRole(null);
                 load();
               } catch (ex: any) {
                 alert(ex.message);
@@ -225,8 +351,9 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
             }}
           >
             <div className="form-grid">
-              <div className="field"><label>رمز الدور (إنجليزي) *</label><input required placeholder="production_lead" value={roleForm.code} onChange={(e) => setRoleForm({ ...roleForm, code: e.target.value })} /></div>
+              {!editRole && <div className="field"><label>رمز الدور (إنجليزي) *</label><input required placeholder="production_lead" value={roleForm.code} onChange={(e) => setRoleForm({ ...roleForm, code: e.target.value })} /></div>}
               <div className="field"><label>اسم الدور بالعربية *</label><input required placeholder="مشرف إنتاج تنفيذي" value={roleForm.name_ar} onChange={(e) => setRoleForm({ ...roleForm, name_ar: e.target.value })} /></div>
+              {!editRole && <div className="field"><label>الاسم بالإنجليزية *</label><input required placeholder="Production Lead" value={roleForm.name_en} onChange={(e) => setRoleForm({ ...roleForm, name_en: e.target.value })} /></div>}
             </div>
             <div className="field"><label>الوصف</label><input value={roleForm.description} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} /></div>
             <div className="field">
@@ -254,7 +381,7 @@ export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
                 })}
               </div>
             </div>
-            <button className="btn" type="submit">حفظ الدور المخصص</button>
+            <button className="btn" type="submit">{editRole ? 'تحديث صلاحيات الدور' : 'حفظ الدور المخصص'}</button>
           </form>
         </Modal>
       )}
@@ -330,12 +457,25 @@ export function NotificationsPage({ onUnreadChange }: { onUnreadChange: () => vo
 export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
   const [settings, setSettings] = useState<any>(null);
   const [backups, setBackups] = useState<any[]>([]);
+  const [companyForm, setCompanyForm] = useState({ company_name_ar: '', company_name_en: '', budget_warning_threshold_pct: '85', base_currency: 'SAR' });
+  const [pwForm, setPwForm] = useState({ current_password: '', new_password: '' });
   const [rateForm, setRateForm] = useState({ from_currency_code: 'USD', to_currency_code: 'SAR', rate: '3.75', effective_date: new Date().toISOString().slice(0, 10), notes: '' });
   const [migReport, setMigReport] = useState<any>(null);
 
   const load = async () => {
     const s = await apiRequest('/settings');
     setSettings(s);
+    const kv: Record<string, string> = {};
+    (s.system_settings || []).forEach((it: any) => {
+      kv[it.key] = it.value;
+    });
+    const baseCur = (s.currencies || []).find((c: any) => c.is_base)?.code || kv.base_currency || 'SAR';
+    setCompanyForm({
+      company_name_ar: kv.company_name_ar || 'شركة العقاد للإنتاج الإعلامي والفني',
+      company_name_en: kv.company_name_en || 'Al Akkad Media & Artistic Production',
+      budget_warning_threshold_pct: kv.budget_warning_threshold_pct || '85',
+      base_currency: baseCur,
+    });
     if (can('backup.manage')) {
       const b = await apiRequest('/backups');
       setBackups(b);
@@ -365,7 +505,7 @@ export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
       <div className="page-head">
         <div>
           <h2 className="page-title">إعدادات النظام والعملات والنسخ الاحتياطي والترحيل</h2>
-          <p className="page-sub">إدارة العملات وأسعار الصرف التاريخية، النسخ الاحتياطي الشامل، وترحيل بيانات النموذج الأولي بأمان</p>
+          <p className="page-sub">بيانات المؤسسة، العملة الأساسية وأسعار الصرف التاريخية، النسخ الاحتياطي الشامل، وترحيل بيانات النموذج الأولي بأمان</p>
         </div>
       </div>
 
@@ -374,12 +514,73 @@ export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
         <img src="/branding/logo_report_256.png" alt="شعار العقاد المحاسبي الرسمي" style={{ width: 92, height: 92, objectFit: 'contain' }} />
         <div>
           <h3 style={{ margin: 0, fontSize: 20, color: '#FFC21A' }}>العقاد – النظام المحاسبي (AL AKKAD – ACCOUNTING SYSTEM)</h3>
-          <p style={{ margin: '4px 0', color: '#E2E8F0', fontSize: 13.5 }}>شركة العقاد للإنتاج الإعلامي والفني — الإصدار الإنتاجي 1.0.0</p>
+          <p style={{ margin: '4px 0', color: '#E2E8F0', fontSize: 13.5 }}>{companyForm.company_name_ar} — الإصدار الإنتاجي 1.0.0</p>
           <p style={{ margin: 0, color: '#6DAFFF', fontSize: 12 }}>خادم مركزي FastAPI + SQLAlchemy 2.0 + Alembic + PostgreSQL/SQLite + تطبيق Flutter لسطح المكتب والهاتف</p>
         </div>
       </div>
 
-      {/* Currencies & Exchange Rates */}
+      {/* Company Settings & Password Change */}
+      <div className="grid-2">
+        {can('settings.manage') && (
+          <div className="panel">
+            <h3 className="panel-title" style={{ marginBottom: 12 }}>إعدادات المؤسسة والعملة الأساسية والتنبيهات</h3>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await apiRequest('/settings/company_name_ar', { method: 'PUT', body: { value: companyForm.company_name_ar } });
+                  await apiRequest('/settings/company_name_en', { method: 'PUT', body: { value: companyForm.company_name_en } });
+                  await apiRequest('/settings/budget_warning_threshold_pct', { method: 'PUT', body: { value: companyForm.budget_warning_threshold_pct } });
+                  await apiRequest('/settings/base-currency', { method: 'POST', body: { currency_code: companyForm.base_currency } });
+                  alert('تم حفظ إعدادات المؤسسة بنجاح.');
+                  load();
+                } catch (ex: any) {
+                  alert(ex.message);
+                }
+              }}
+            >
+              <div className="form-grid">
+                <div className="field"><label>اسم المؤسسة (عربي)</label><input value={companyForm.company_name_ar} onChange={(e) => setCompanyForm({ ...companyForm, company_name_ar: e.target.value })} /></div>
+                <div className="field"><label>اسم المؤسسة (إنجليزي)</label><input value={companyForm.company_name_en} onChange={(e) => setCompanyForm({ ...companyForm, company_name_en: e.target.value })} /></div>
+                <div className="field">
+                  <label>العملة الأساسية للنظام</label>
+                  <select value={companyForm.base_currency} onChange={(e) => setCompanyForm({ ...companyForm, base_currency: e.target.value })}>
+                    <option value="SAR">ريال سعودي (SAR)</option>
+                    <option value="USD">دولار أمريكي (USD)</option>
+                    <option value="YER">ريال يمني (YER)</option>
+                  </select>
+                </div>
+                <div className="field"><label>نسبة تنبيه اقتراب سقف الميزانية (%)</label><input type="number" min={50} max={100} value={companyForm.budget_warning_threshold_pct} onChange={(e) => setCompanyForm({ ...companyForm, budget_warning_threshold_pct: e.target.value })} /></div>
+              </div>
+              <button className="btn btn-sm" type="submit"><Save size={14} /> حفظ الإعدادات</button>
+            </form>
+          </div>
+        )}
+
+        <div className="panel">
+          <h3 className="panel-title" style={{ marginBottom: 12 }}><KeyRound size={16} style={{ verticalAlign: 'middle' }} /> تغيير كلمة مرور حسابك الحالي</h3>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest('/auth/change-password', { method: 'POST', body: pwForm });
+                setPwForm({ current_password: '', new_password: '' });
+                alert('تم تحديث كلمة المرور بنجاح.');
+              } catch (ex: any) {
+                alert(ex.message);
+              }
+            }}
+          >
+            <div className="form-grid">
+              <div className="field"><label>كلمة المرور الحالية *</label><input type="password" required value={pwForm.current_password} onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })} /></div>
+              <div className="field"><label>كلمة المرور الجديدة (8 أحرف+) *</label><input type="password" required minLength={8} value={pwForm.new_password} onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })} /></div>
+            </div>
+            <button className="btn btn-secondary btn-sm" type="submit">تحديث كلمة المرور</button>
+          </form>
+        </div>
+      </div>
+
+      {/* Currencies & Exchange Rates + Backups */}
       <div className="grid-2">
         <div className="panel">
           <h3 className="panel-title" style={{ marginBottom: 12 }}>العملات المدعومة وأسعار الصرف التاريخية</h3>

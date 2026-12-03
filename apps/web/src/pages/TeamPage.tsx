@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileDown, FileSpreadsheet, Plus, RotateCcw, SlidersHorizontal, UserPlus } from 'lucide-react';
+import { Briefcase, Edit3, FileDown, FileSpreadsheet, Plus, RotateCcw, SlidersHorizontal, UserPlus } from 'lucide-react';
 import { apiRequest, buildDownloadUrl } from '../api/client';
 import { CONTRACT_TYPE_LABELS, formatMoney, Modal, PAYMENT_METHOD_LABELS, StatusBadge } from '../components/ui';
 
@@ -7,10 +7,33 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
   const [subTab, setSubTab] = useState<'entitlements' | 'members' | 'roles'>('entitlements');
   const [members, setMembers] = useState<any[]>([]);
   const [entitlements, setEntitlements] = useState<any[]>([]);
+  const [programs, setPrograms] = useState<any[]>([]);
   const [jobRoles, setJobRoles] = useState<any[]>([]);
   const [statement, setStatement] = useState<any>(null);
+
+  // Filters
+  const [filterProgram, setFilterProgram] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [memberSearch, setMemberSearch] = useState('');
+
+  // Modals
   const [showAddMember, setShowAddMember] = useState(false);
-  const [memberForm, setMemberForm] = useState({ full_name: '', phone: '', email: '', bank_account_info: '', default_job_role_id: '', notes: '' });
+  const [editMember, setEditMember] = useState<any>(null);
+  const [memberForm, setMemberForm] = useState({ full_name: '', phone: '', email: '', national_id: '', bank_account_info: '', default_job_role_id: '', notes: '' });
+  const [showAssign, setShowAssign] = useState(false);
+  const [assignForm, setAssignForm] = useState({
+    program_id: '',
+    team_member_id: '',
+    job_role_id: '',
+    contract_type: 'per_episode',
+    currency_code: 'SAR',
+    quantity: '1',
+    unit_rate: '',
+    agreed_total_override: '',
+    manual_override_reason: '',
+    due_date: '',
+    notes: '',
+  });
   const [newRoleAr, setNewRoleAr] = useState('');
   const [newRoleEn, setNewRoleEn] = useState('');
   const [payTarget, setPayTarget] = useState<any>(null);
@@ -19,14 +42,16 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
   const [adjForm, setAdjForm] = useState({ adjustment_type: 'deduction', amount: '', reason: '' });
 
   const load = async () => {
-    const [m, e, r] = await Promise.all([
+    const [m, e, r, p] = await Promise.all([
       apiRequest('/team/members'),
       apiRequest('/team/entitlements'),
       apiRequest('/team/job-roles'),
+      apiRequest('/programs'),
     ]);
     setMembers(m);
     setEntitlements(e);
     setJobRoles(r);
+    setPrograms(p);
   };
 
   useEffect(() => {
@@ -38,6 +63,25 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
     setStatement(data);
   };
 
+  const calculatedGross = (() => {
+    const q = Number(assignForm.quantity || 0);
+    const r = Number(assignForm.unit_rate || 0);
+    if (assignForm.agreed_total_override) return Number(assignForm.agreed_total_override);
+    return assignForm.contract_type === 'fixed' ? r : q * r;
+  })();
+
+  const filteredEntitlements = entitlements.filter((e) => {
+    if (filterProgram && String(e.program_id) !== filterProgram) return false;
+    if (filterStatus && e.status !== filterStatus) return false;
+    return true;
+  });
+
+  const filteredMembers = members.filter((m) => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${m.full_name} ${m.internal_code} ${m.phone || ''}`.toLowerCase().includes(q);
+  });
+
   return (
     <div>
       <div className="page-head">
@@ -46,9 +90,39 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
           <p className="page-sub">ملف موحّد للأشخاص عبر جميع البرامج — فصل محاسبي صارم بين المستحقات المعتمدة (الالتزامات) والمدفوعات الفعلية</p>
         </div>
         {can('team.manage') && (
-          <button className="btn" onClick={() => setShowAddMember(true)}>
-            <UserPlus size={16} /> إضافة شخص جديد للملف الموحد
-          </button>
+          <div className="actions-row">
+            <button
+              className="btn btn-gold"
+              onClick={() => {
+                setAssignForm({
+                  program_id: programs[0] ? String(programs[0].id) : '',
+                  team_member_id: members[0] ? String(members[0].id) : '',
+                  job_role_id: jobRoles[0] ? String(jobRoles[0].id) : '',
+                  contract_type: 'per_episode',
+                  currency_code: programs[0]?.currency_code || 'SAR',
+                  quantity: '1',
+                  unit_rate: '',
+                  agreed_total_override: '',
+                  manual_override_reason: '',
+                  due_date: '',
+                  notes: '',
+                });
+                setShowAssign(true);
+              }}
+            >
+              <Briefcase size={16} /> إسناد لبرنامج وإنشاء مستحق
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setEditMember(null);
+                setMemberForm({ full_name: '', phone: '', email: '', national_id: '', bank_account_info: '', default_job_role_id: '', notes: '' });
+                setShowAddMember(true);
+              }}
+            >
+              <UserPlus size={16} /> إضافة شخص جديد للملف الموحد
+            </button>
+          </div>
         )}
       </div>
 
@@ -66,6 +140,21 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
 
       {subTab === 'entitlements' && (
         <div className="panel">
+          <div className="actions-row" style={{ marginBottom: 14 }}>
+            <select value={filterProgram} onChange={(e) => setFilterProgram(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+              <option value="">جميع البرامج</option>
+              {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+              <option value="">جميع الحالات</option>
+              <option value="pending_approval">بانتظار الاعتماد</option>
+              <option value="approved">معتمد غير مدفوع</option>
+              <option value="partially_paid">مدفوع جزئياً</option>
+              <option value="paid">مدفوع بالكامل</option>
+              <option value="overdue">متأخر</option>
+              <option value="cancelled">ملغى</option>
+            </select>
+          </div>
           <div className="table-wrap">
             <table>
               <thead>
@@ -84,7 +173,7 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
                 </tr>
               </thead>
               <tbody>
-                {entitlements.map((e) => (
+                {filteredEntitlements.map((e) => (
                   <tr key={e.id}>
                     <td><strong>{e.code}</strong></td>
                     <td>{e.program_name}</td>
@@ -138,7 +227,7 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
                     </td>
                   </tr>
                 ))}
-                {!entitlements.length && <tr><td colSpan={11} className="empty-state">لا توجد مستحقات مسجلة بعد.</td></tr>}
+                {!filteredEntitlements.length && <tr><td colSpan={11} className="empty-state">لا توجد مستحقات مطابقة.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -147,6 +236,14 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
 
       {subTab === 'members' && (
         <div className="panel">
+          <div className="actions-row" style={{ marginBottom: 14 }}>
+            <input
+              placeholder="بحث بالاسم أو المعرف الداخلي أو الهاتف..."
+              value={memberSearch}
+              onChange={(e) => setMemberSearch(e.target.value)}
+              style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', minWidth: 260, fontFamily: 'inherit' }}
+            />
+          </div>
           <div className="table-wrap">
             <table>
               <thead>
@@ -159,11 +256,11 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
                   <th>إجمالي المستحقات</th>
                   <th>إجمالي المدفوع</th>
                   <th>إجمالي المتبقي</th>
-                  <th>الكشف الشامل</th>
+                  <th>إجراءات</th>
                 </tr>
               </thead>
               <tbody>
-                {members.map((m) => (
+                {filteredMembers.map((m) => (
                   <tr key={m.id}>
                     <td><strong>{m.internal_code}</strong></td>
                     <td><strong>{m.full_name}</strong></td>
@@ -173,10 +270,33 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
                     <td>{formatMoney(m.total_entitlements_base)}</td>
                     <td style={{ color: '#15803D', fontWeight: 700 }}>{formatMoney(m.total_paid_base)}</td>
                     <td style={{ color: '#C2410C', fontWeight: 700 }}>{formatMoney(m.total_remaining_base)}</td>
-                    <td>
+                    <td className="actions-row">
                       <button className="btn btn-secondary btn-sm" onClick={() => openStatement(m.id)}>
                         <FileSpreadsheet size={13} /> كشف عبر البرامج
                       </button>
+                      <a className="btn btn-navy btn-sm" href={buildDownloadUrl(`/team/members/${m.id}/statement/pdf`)} target="_blank" rel="noreferrer" title="كشف PDF">
+                        <FileDown size={13} /> PDF
+                      </a>
+                      {can('team.manage') && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setEditMember(m);
+                            setMemberForm({
+                              full_name: m.full_name,
+                              phone: m.phone || '',
+                              email: m.email || '',
+                              national_id: m.national_id || '',
+                              bank_account_info: m.bank_account_info || '',
+                              default_job_role_id: m.default_job_role_id ? String(m.default_job_role_id) : '',
+                              notes: m.notes || '',
+                            });
+                            setShowAddMember(true);
+                          }}
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -231,26 +351,33 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
       )}
 
       {showAddMember && (
-        <Modal title="إضافة شخص جديد إلى الملف الموحد" onClose={() => setShowAddMember(false)}>
+        <Modal title={editMember ? `تعديل ملف الشخص: ${editMember.full_name}` : 'إضافة شخص جديد إلى الملف الموحد'} onClose={() => setShowAddMember(false)}>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiRequest('/team/members', {
-                method: 'POST',
-                body: {
+              try {
+                const body = {
                   ...memberForm,
                   default_job_role_id: memberForm.default_job_role_id ? Number(memberForm.default_job_role_id) : null,
-                },
-              });
-              setShowAddMember(false);
-              setMemberForm({ full_name: '', phone: '', email: '', bank_account_info: '', default_job_role_id: '', notes: '' });
-              load();
+                };
+                if (editMember) {
+                  await apiRequest(`/team/members/${editMember.id}`, { method: 'PATCH', body });
+                } else {
+                  await apiRequest('/team/members', { method: 'POST', body });
+                }
+                setShowAddMember(false);
+                setEditMember(null);
+                load();
+              } catch (ex: any) {
+                alert(ex.message);
+              }
             }}
           >
             <div className="form-grid">
               <div className="field"><label>الاسم الكامل *</label><input required value={memberForm.full_name} onChange={(e) => setMemberForm({ ...memberForm, full_name: e.target.value })} /></div>
               <div className="field"><label>رقم الهاتف</label><input value={memberForm.phone} onChange={(e) => setMemberForm({ ...memberForm, phone: e.target.value })} /></div>
               <div className="field"><label>البريد الإلكتروني</label><input value={memberForm.email} onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} /></div>
+              <div className="field"><label>رقم الهوية / الجواز</label><input value={memberForm.national_id} onChange={(e) => setMemberForm({ ...memberForm, national_id: e.target.value })} /></div>
               <div className="field">
                 <label>الدور الوظيفي الافتراضي</label>
                 <select value={memberForm.default_job_role_id} onChange={(e) => setMemberForm({ ...memberForm, default_job_role_id: e.target.value })}>
@@ -259,8 +386,107 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
                 </select>
               </div>
             </div>
-            <div className="field"><label>بيانات الحساب البنكي</label><input value={memberForm.bank_account_info} onChange={(e) => setMemberForm({ ...memberForm, bank_account_info: e.target.value })} /></div>
-            <button className="btn" type="submit">حفظ الملف الموحد</button>
+            <div className="field"><label>بيانات الحساب البنكي / الآيبان</label><input value={memberForm.bank_account_info} onChange={(e) => setMemberForm({ ...memberForm, bank_account_info: e.target.value })} /></div>
+            <div className="field"><label>ملاحظات</label><textarea rows={2} value={memberForm.notes} onChange={(e) => setMemberForm({ ...memberForm, notes: e.target.value })} /></div>
+            <button className="btn" type="submit">{editMember ? 'حفظ التعديلات' : 'حفظ الملف الموحد'}</button>
+          </form>
+        </Modal>
+      )}
+
+      {showAssign && (
+        <Modal title="إسناد عضو فريق لبرنامج وإنشاء مستحق مالي" onClose={() => setShowAssign(false)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest(`/team/program/${assignForm.program_id}/assign`, {
+                  method: 'POST',
+                  body: {
+                    team_member_id: Number(assignForm.team_member_id),
+                    job_role_id: Number(assignForm.job_role_id),
+                    contract_type: assignForm.contract_type,
+                    currency_code: assignForm.currency_code,
+                    quantity: assignForm.contract_type === 'fixed' ? '1' : assignForm.quantity,
+                    unit_rate: assignForm.unit_rate,
+                    agreed_total_override: assignForm.agreed_total_override || null,
+                    manual_override_reason: assignForm.agreed_total_override ? assignForm.manual_override_reason : null,
+                    due_date: assignForm.due_date || null,
+                    notes: assignForm.notes || null,
+                    submit_for_approval: true,
+                  },
+                });
+                setShowAssign(false);
+                load();
+              } catch (ex: any) {
+                alert(ex.message);
+              }
+            }}
+          >
+            <div className="form-grid">
+              <div className="field">
+                <label>البرنامج *</label>
+                <select
+                  required
+                  value={assignForm.program_id}
+                  onChange={(e) => {
+                    const p = programs.find((pr) => String(pr.id) === e.target.value);
+                    setAssignForm({ ...assignForm, program_id: e.target.value, currency_code: p?.currency_code || 'SAR' });
+                  }}
+                >
+                  <option value="">اختر البرنامج...</option>
+                  {programs.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.currency_code})</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>عضو الفريق (من الملف الموحد) *</label>
+                <select required value={assignForm.team_member_id} onChange={(e) => setAssignForm({ ...assignForm, team_member_id: e.target.value })}>
+                  <option value="">اختر الشخص...</option>
+                  {members.map((m) => <option key={m.id} value={m.id}>{m.full_name} ({m.internal_code})</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>الدور الوظيفي في هذا البرنامج *</label>
+                <select required value={assignForm.job_role_id} onChange={(e) => setAssignForm({ ...assignForm, job_role_id: e.target.value })}>
+                  {jobRoles.map((r) => <option key={r.id} value={r.id}>{r.name_ar}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>نوع التعاقد *</label>
+                <select value={assignForm.contract_type} onChange={(e) => setAssignForm({ ...assignForm, contract_type: e.target.value })}>
+                  <option value="fixed">مبلغ مقطوع</option>
+                  <option value="per_episode">بالحلقة</option>
+                  <option value="daily">يومي</option>
+                  <option value="monthly">شهري</option>
+                  <option value="per_task">بالمهمة / التسليم</option>
+                  <option value="installments">دفعات مجدولة</option>
+                </select>
+              </div>
+              {assignForm.contract_type !== 'fixed' && (
+                <div className="field">
+                  <label>الكمية (حلقات / أيام / أشهر / مهام) *</label>
+                  <input type="number" step="0.5" min="0.5" required value={assignForm.quantity} onChange={(e) => setAssignForm({ ...assignForm, quantity: e.target.value })} />
+                </div>
+              )}
+              <div className="field">
+                <label>{assignForm.contract_type === 'fixed' ? 'المبلغ المقطوع' : 'الأجر للوحدة'} ({assignForm.currency_code}) *</label>
+                <input type="number" step="0.01" min="0.01" required value={assignForm.unit_rate} onChange={(e) => setAssignForm({ ...assignForm, unit_rate: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>تاريخ الاستحقاق</label>
+                <input type="date" value={assignForm.due_date} onChange={(e) => setAssignForm({ ...assignForm, due_date: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>تعديل يدوي للإجمالي (اختياري)</label>
+                <input type="number" step="0.01" min="0" value={assignForm.agreed_total_override} onChange={(e) => setAssignForm({ ...assignForm, agreed_total_override: e.target.value })} />
+              </div>
+            </div>
+            {assignForm.agreed_total_override && (
+              <div className="field"><label>سبب التعديل اليدوي *</label><input required value={assignForm.manual_override_reason} onChange={(e) => setAssignForm({ ...assignForm, manual_override_reason: e.target.value })} /></div>
+            )}
+            <div className="alert-banner alert-info">
+              إجمالي المستحق المحسوب تلقائياً: <strong>{formatMoney(calculatedGross, assignForm.currency_code)}</strong> — يُربط تلقائياً ببند <strong>الأجور</strong> في ميزانية البرنامج.
+            </div>
+            <button className="btn" type="submit">حفظ الإسناد وإنشاء المستحق</button>
           </form>
         </Modal>
       )}

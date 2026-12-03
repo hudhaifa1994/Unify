@@ -30,11 +30,19 @@ import { formatMoney, StatusBadge } from '../components/ui';
 
 const CHART_COLORS = ['#071D49', '#0755B8', '#6DAFFF', '#FFC21A', '#FF7900', '#15803D', '#7C3AED'];
 
-export function DashboardPage({ onOpenProgram }: { onOpenProgram: (id: number) => void }) {
+export function DashboardPage({
+  onOpenProgram,
+  onNavigate,
+}: {
+  onOpenProgram: (id: number) => void;
+  onNavigate?: (page: string) => void;
+}) {
   const [data, setData] = useState<any>(null);
   const [programsList, setProgramsList] = useState<any[]>([]);
   const [programFilter, setProgramFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -45,6 +53,8 @@ export function DashboardPage({ onOpenProgram }: { onOpenProgram: (id: number) =
       const qs = new URLSearchParams();
       if (programFilter) qs.set('program_id', programFilter);
       if (statusFilter) qs.set('status', statusFilter);
+      if (dateFrom) qs.set('date_from', dateFrom);
+      if (dateTo) qs.set('date_to', dateTo);
       const [summary, progs] = await Promise.all([
         apiRequest(`/dashboard/summary${qs.toString() ? `?${qs}` : ''}`),
         apiRequest('/programs'),
@@ -60,7 +70,7 @@ export function DashboardPage({ onOpenProgram }: { onOpenProgram: (id: number) =
 
   useEffect(() => {
     load();
-  }, [programFilter, statusFilter]);
+  }, [programFilter, statusFilter, dateFrom, dateTo]);
 
   if (loading && !data) return <div className="empty-state">جارٍ تحميل المؤشرات المالية...</div>;
   if (error) return <div className="alert-banner alert-danger">{error}</div>;
@@ -100,11 +110,26 @@ export function DashboardPage({ onOpenProgram }: { onOpenProgram: (id: number) =
             <option value="planning">قيد التخطيط</option>
             <option value="completed">مكتمل</option>
           </select>
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="من تاريخ" style={{ padding: '7px 10px', borderRadius: 9, border: '1px solid #CBD5E1', fontFamily: 'inherit' }} />
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} title="إلى تاريخ" style={{ padding: '7px 10px', borderRadius: 9, border: '1px solid #CBD5E1', fontFamily: 'inherit' }} />
           <button className="btn btn-secondary" onClick={load}>
             <RefreshCw size={15} /> تحديث
           </button>
         </div>
       </div>
+
+      {onNavigate && (
+        <div className="panel" style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <span style={{ fontWeight: 700, color: '#071D49', fontSize: 13.5 }}>إجراءات سريعة:</span>
+          <div className="actions-row">
+            <button className="btn btn-sm" onClick={() => onNavigate('programs')}>+ برنامج جديد</button>
+            <button className="btn btn-navy btn-sm" onClick={() => onNavigate('expenses')}>+ تسجيل مصروف</button>
+            <button className="btn btn-gold btn-sm" onClick={() => onNavigate('team')}>+ مستحق فريق عمل</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('advances')}>+ سلفة جديدة</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('reports')}>التقارير الرسمية</button>
+          </div>
+        </div>
+      )}
 
       {/* Overrun Alerts */}
       {(data?.alerts || []).map((al: any, i: number) => (

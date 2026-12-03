@@ -15,6 +15,10 @@ export function ProgramsPage({
   const [programs, setPrograms] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [showCreate, setShowCreate] = useState(false);
+  const [editTarget, setEditTarget] = useState<any>(null);
+  const [editForm, setEditForm] = useState<any>({});
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
@@ -105,6 +109,23 @@ export function ProgramsPage({
       {err && <div className="alert-banner alert-danger">{err}</div>}
 
       <div className="panel">
+        <div className="actions-row" style={{ marginBottom: 14 }}>
+          <input
+            placeholder="بحث باسم البرنامج أو الرمز أو القناة..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', minWidth: 240, fontFamily: 'inherit' }}
+          />
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'inherit' }}>
+            <option value="">جميع الحالات</option>
+            <option value="planning">قيد التخطيط</option>
+            <option value="pending_approval">بانتظار الاعتماد</option>
+            <option value="approved">معتمد</option>
+            <option value="in_progress">قيد التنفيذ</option>
+            <option value="completed">مكتمل</option>
+            <option value="archived">مؤرشف</option>
+          </select>
+        </div>
         {loading ? (
           <div className="empty-state">جارٍ تحميل البرامج...</div>
         ) : (
@@ -125,7 +146,14 @@ export function ProgramsPage({
                 </tr>
               </thead>
               <tbody>
-                {programs.map((p) => (
+                {programs
+                  .filter((p) => {
+                    const q = search.trim().toLowerCase();
+                    if (q && !`${p.name} ${p.code} ${p.channel || ''}`.toLowerCase().includes(q)) return false;
+                    if (statusFilter && p.status !== statusFilter) return false;
+                    return true;
+                  })
+                  .map((p) => (
                   <tr key={p.id}>
                     <td>
                       <strong>{p.name}</strong>
@@ -139,10 +167,31 @@ export function ProgramsPage({
                     <td style={{ color: '#0755B8', fontWeight: 700 }}>{formatMoney(p.financials.actual_spent, p.currency_code)}</td>
                     <td style={{ color: '#C2410C' }}>{formatMoney(p.financials.committed_unpaid, p.currency_code)}</td>
                     <td style={{ fontWeight: 700 }}>{formatMoney(p.financials.remaining_available_for_commitment, p.currency_code)}</td>
-                    <td>
+                    <td className="actions-row">
                       <button className="btn btn-sm" onClick={() => onSelectProgram(p.id)}>
                         ملف البرنامج
                       </button>
+                      {can('programs.edit') && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setEditTarget(p);
+                            setEditForm({
+                              name: p.name,
+                              channel: p.channel || '',
+                              episodes_count: p.episodes_count || 0,
+                              manager_name: p.manager_name || '',
+                              start_date: p.start_date || '',
+                              expected_end_date: p.expected_end_date || '',
+                              status: p.status,
+                              description: p.description || '',
+                              notes: p.notes || '',
+                            });
+                          }}
+                        >
+                          <Edit3 size={13} /> تعديل
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -156,6 +205,56 @@ export function ProgramsPage({
           </div>
         )}
       </div>
+
+      {editTarget && (
+        <Modal title={`تعديل بيانات البرنامج: ${editTarget.name}`} onClose={() => setEditTarget(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest(`/programs/${editTarget.id}`, {
+                  method: 'PATCH',
+                  body: {
+                    ...editForm,
+                    episodes_count: Number(editForm.episodes_count || 0),
+                    start_date: editForm.start_date || null,
+                    expected_end_date: editForm.expected_end_date || null,
+                  },
+                });
+                setEditTarget(null);
+                load();
+              } catch (ex: any) {
+                alert(ex.message);
+              }
+            }}
+          >
+            <div className="form-grid">
+              <div className="field"><label>اسم البرنامج *</label><input required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></div>
+              <div className="field"><label>القناة / الجهة</label><input value={editForm.channel} onChange={(e) => setEditForm({ ...editForm, channel: e.target.value })} /></div>
+              <div className="field"><label>عدد الحلقات</label><input type="number" min={0} value={editForm.episodes_count} onChange={(e) => setEditForm({ ...editForm, episodes_count: e.target.value })} /></div>
+              <div className="field"><label>مدير البرنامج</label><input value={editForm.manager_name} onChange={(e) => setEditForm({ ...editForm, manager_name: e.target.value })} /></div>
+              <div className="field"><label>تاريخ البداية</label><input type="date" value={editForm.start_date} onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })} /></div>
+              <div className="field"><label>تاريخ الانتهاء المتوقع</label><input type="date" value={editForm.expected_end_date} onChange={(e) => setEditForm({ ...editForm, expected_end_date: e.target.value })} /></div>
+              <div className="field">
+                <label>حالة البرنامج</label>
+                <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                  <option value="planning">قيد التخطيط</option>
+                  <option value="pending_approval">بانتظار الاعتماد</option>
+                  <option value="approved">معتمد</option>
+                  <option value="in_progress">قيد التنفيذ</option>
+                  <option value="completed">مكتمل</option>
+                  <option value="archived">مؤرشف</option>
+                </select>
+              </div>
+            </div>
+            <div className="field"><label>الوصف</label><textarea rows={2} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} /></div>
+            <div className="actions-row">
+              <button className="btn" type="submit">حفظ التعديلات</button>
+              <button className="btn btn-secondary" type="button" onClick={() => setEditTarget(null)}>إلغاء</button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {showCreate && (
         <Modal title="إنشاء برنامج إنتاجي وميزانيته" onClose={() => setShowCreate(false)}>

@@ -264,6 +264,7 @@ export function App() {
                 setSelectedProgramId(id);
                 setPage('programs');
               }}
+              onNavigate={(p) => navigate(p as PageKey)}
             />
           )}
           {page === 'programs' && (
