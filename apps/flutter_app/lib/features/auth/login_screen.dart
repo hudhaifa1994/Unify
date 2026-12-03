@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/auth_provider.dart';
+import '../../core/theme/akkad_theme.dart';
+import '../../shared/widgets/akkad_widgets.dart';
+
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _userCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _userCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_userCtrl.text.trim().isEmpty || _passCtrl.text.isEmpty) return;
+    await ref.read(authProvider.notifier).login(_userCtrl.text, _passCtrl.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    return Scaffold(
+      backgroundColor: AkkadColors.deepNavy,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Card(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const AkkadLogo(size: 132, variant: 'login'),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'العقاد – النظام المحاسبي',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AkkadColors.deepNavy),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'شركة العقاد للإنتاج الإعلامي والفني',
+                      style: TextStyle(fontSize: 13, color: AkkadColors.textMuted),
+                    ),
+                    const SizedBox(height: 22),
+                    TextField(
+                      controller: _userCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم المستخدم أو البريد الإلكتروني',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _passCtrl,
+                      obscureText: _obscure,
+                      onSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        labelText: 'كلمة المرور',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                    ),
+                    if (auth.error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(auth.error!, style: const TextStyle(color: AkkadColors.danger, fontSize: 12)),
+                    ],
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: auth.loading ? null : _submit,
+                        child: auth.loading
+                            ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Text('تسجيل الدخول الآمن'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

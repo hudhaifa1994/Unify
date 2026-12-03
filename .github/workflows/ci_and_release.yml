@@ -1,0 +1,107 @@
+name: Al Akkad Accounting System CI & Multi-Platform Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend-test:
+    name: Backend API Tests & Coverage (>=80%)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Verify Alembic migrations
+        working-directory: backend
+        run: alembic upgrade head
+      - name: Run pytest with coverage threshold
+        working-directory: backend
+        run: pytest -v --cov=app --cov-fail-under=80
+
+  web-build:
+    name: Enterprise Web Client TypeScript & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install and build web app
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run build
+
+  flutter-android:
+    name: Flutter Tests & Android APK/AAB Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: "stable"
+      - name: Flutter pub get & tests
+        working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          flutter test
+      - name: Build Android APK & AAB
+        working-directory: apps/flutter_app
+        run: |
+          flutter create --platforms=android .
+          cp -r ../../assets/branding/android/mipmap-* android/app/src/main/res/
+          flutter build apk --release
+          flutter build appbundle --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: al-akkad-android-release
+          path: |
+            apps/flutter_app/build/app/outputs/flutter-apk/app-release.apk
+            apps/flutter_app/build/app/outputs/bundle/release/app-release.aab
+
+  flutter-windows:
+    name: Flutter Windows x64 Desktop Build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: "stable"
+      - name: Build Windows Release
+        working-directory: apps/flutter_app
+        run: |
+          flutter create --platforms=windows .
+          Copy-Item "..\..\assets\branding\windows_app_icon.ico" "windows\runner\resources\app_icon.ico" -Force
+          flutter pub get
+          flutter test
+          flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: al-akkad-windows-x64
+          path: apps/flutter_app/build/windows/x64/runner/Release/
+
+  flutter-ios:
+    name: Flutter iOS Release Build (Unsigned CI Verification)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: "stable"
+      - name: Build iOS (no-codesign CI check)
+        working-directory: apps/flutter_app
+        run: |
+          flutter create --platforms=ios .
+          cp -r ../../assets/branding/ios/AppIcon.appiconset ios/Runner/Assets.xcassets/
+          flutter pub get
+          flutter test
+          flutter build ios --release --no-codesign
