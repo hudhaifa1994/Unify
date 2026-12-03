@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
+import 'local_standalone_engine.dart';
 
 const String kDefaultApiBaseUrl = String.fromEnvironment(
   'AKKAD_API_URL',
@@ -13,7 +14,8 @@ final apiClientProvider = Provider<AkkadApiClient>((ref) {
 });
 
 /// Central HTTP client with automatic Bearer JWT injection, Refresh Token rotation,
-/// and Idempotency-Key generation for every financial mutation.
+/// Idempotency-Key generation, and an embedded Local Standalone Engine so the APK works
+/// immediately on any Android phone even before connecting to a remote company server.
 class AkkadApiClient {
   AkkadApiClient({required this.baseUrl})
       : _dio = Dio(
@@ -27,6 +29,14 @@ class AkkadApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          if (localMode) {
+            try {
+              final resp = await _localEngine.handleRequest(options);
+              return handler.resolve(resp);
+            } on DioException catch (e) {
+              return handler.reject(e);
+            }
+          }
           final token = await _storage.read(key: 'access_token');
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
@@ -35,7 +45,7 @@ class AkkadApiClient {
           handler.next(options);
         },
         onError: (err, handler) async {
-          if (err.response?.statusCode == 401 && !err.requestOptions.path.contains('/auth/')) {
+          if (!localMode && err.response?.statusCode == 401 && !err.requestOptions.path.contains('/auth/')) {
             final refreshed = await _tryRefresh();
             if (refreshed) {
               final token = await _storage.read(key: 'access_token');
@@ -52,19 +62,38 @@ class AkkadApiClient {
   }
 
   String baseUrl;
+  bool localMode = kDefaultApiBaseUrl.contains('localhost') || kDefaultApiBaseUrl.contains('127.0.0.1');
   final Dio _dio;
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  final LocalStandaloneEngine _localEngine = LocalStandaloneEngine();
   final Uuid _uuid = const Uuid();
 
   Dio get dio => _dio;
 
   Future<String> loadSavedBaseUrl() async {
-    final saved = await _storage.read(key: 'custom_api_base_url');
-    if (saved != null && saved.trim().isNotEmpty) {
-      baseUrl = saved.trim();
-      _dio.options.baseUrl = baseUrl;
+    try {
+      final savedMode = await _storage.read(key: 'akkad_local_mode');
+      final saved = await _storage.read(key: 'custom_api_base_url');
+      if (saved != null && saved.trim().isNotEmpty) {
+        baseUrl = saved.trim();
+        _dio.options.baseUrl = baseUrl;
+      }
+      if (savedMode == 'remote') {
+        localMode = false;
+      } else if (savedMode == 'local') {
+        localMode = true;
+      }
+    } catch (_) {
+      // keep defaults
     }
     return baseUrl;
+  }
+
+  Future<void> setLocalMode(bool enabled) async {
+    localMode = enabled;
+    try {
+      await _storage.write(key: 'akkad_local_mode', value: enabled ? 'local' : 'remote');
+    } catch (_) {}
   }
 
   Future<void> setBaseUrl(String newUrl) async {
@@ -72,7 +101,11 @@ class AkkadApiClient {
     if (cleaned.isEmpty) return;
     baseUrl = cleaned;
     _dio.options.baseUrl = cleaned;
-    await _storage.write(key: 'custom_api_base_url', value: cleaned);
+    localMode = false;
+    try {
+      await _storage.write(key: 'custom_api_base_url', value: cleaned);
+      await _storage.write(key: 'akkad_local_mode', value: 'remote');
+    } catch (_) {}
   }
 
   Future<void> saveTokens(String access, String refresh) async {

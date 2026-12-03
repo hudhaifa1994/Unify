@@ -13,8 +13,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _userCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
+  final _userCtrl = TextEditingController(text: 'admin');
+  final _passCtrl = TextEditingController(text: r'Admin@2026!');
   final _totpCtrl = TextEditingController();
   bool _obscure = true;
 
@@ -70,8 +70,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (saved == true && urlCtrl.text.trim().isNotEmpty) {
       await api.setBaseUrl(urlCtrl.text.trim());
       if (mounted) {
+        setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تم تحديث عنوان الخادم إلى: ${api.baseUrl}')),
+          SnackBar(content: Text('تم التحويل إلى الخادم المركزي: ${api.baseUrl}')),
         );
       }
     }
@@ -80,6 +81,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+    final api = ref.watch(apiClientProvider);
     return Scaffold(
       backgroundColor: AkkadColors.deepNavy,
       body: Center(
@@ -155,11 +157,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             : const Text('تسجيل الدخول الآمن'),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        api.localMode ? 'الوضع المحلي المباشر (يعمل بدون خادم)' : 'متصل بخادم الشركة المركزي',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        api.localMode ? 'بياناتك محفوظة على هاتفك وتعمل فوراً' : api.baseUrl,
+                        style: const TextStyle(fontSize: 11, color: AkkadColors.textMuted),
+                      ),
+                      value: api.localMode,
+                      onChanged: (v) async {
+                        await api.setLocalMode(v);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                     TextButton.icon(
                       onPressed: _showServerConfigDialog,
                       icon: const Icon(Icons.dns_rounded, size: 16),
                       label: const Text('إعداد رابط خادم الشركة (Server URL)', style: TextStyle(fontSize: 12)),
+                    ),
+                    const Divider(),
+                    const Text(
+                      'حسابات الدخول الجاهزة: admin / Admin@2026! • finance / Fin@2026! • auditor / Audit@2026!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: AkkadColors.textMuted),
                     ),
                   ],
                 ),
