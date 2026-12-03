@@ -16,6 +16,7 @@ from app.core.permissions import (
 from app.models.auth import User
 from app.models.finance import Expense
 from app.models.program import BudgetItem, Program
+from app.models.treasury import Vendor
 from app.schemas.all_schemas import ExpenseCreateRequest, ExpenseUpdateRequest, NotesRequest, ReasonRequest
 from app.services.audit_service import log_audit
 from app.services.currency_service import convert_to_base, quantize_money
@@ -34,6 +35,7 @@ def _serialize_expense(db: Session, e: Expense) -> dict:
     prog = db.get(Program, e.program_id)
     item = db.scalar(select(BudgetItem).options(selectinload(BudgetItem.category)).where(BudgetItem.id == e.budget_item_id))
     item_name = (item.custom_name_ar or (item.category.name_ar if item.category else "—")) if item else "—"
+    vendor = db.get(Vendor, e.vendor_id) if e.vendor_id else None
     return {
         "id": e.id,
         "program_id": e.program_id,
@@ -41,6 +43,8 @@ def _serialize_expense(db: Session, e: Expense) -> dict:
         "budget_item_id": e.budget_item_id,
         "budget_item_name": item_name,
         "beneficiary_id": e.beneficiary_id,
+        "vendor_id": e.vendor_id,
+        "vendor_name": vendor.name if vendor else None,
         "receiver_name": e.receiver_name,
         "amount": str(e.amount),
         "currency_code": e.currency_code,
@@ -119,6 +123,7 @@ def create_expense_endpoint(
         db,
         program_id=payload.program_id,
         budget_item_id=payload.budget_item_id,
+        vendor_id=payload.vendor_id,
         amount=payload.amount,
         currency_code=payload.currency_code,
         expense_date=payload.expense_date,

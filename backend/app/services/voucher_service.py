@@ -1,11 +1,15 @@
 from datetime import date, datetime
 from decimal import Decimal
+import hashlib
+import hmac
 from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
 import arabic_reshaper
 from bidi.algorithm import get_display
+from reportlab.graphics.barcode import qr
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
@@ -95,6 +99,30 @@ def generate_voucher_number(db: Session, prefix: str = "AKD-PV") -> str:
         seq += 1
 
 
+def compute_voucher_signature(voucher: PaymentVoucher) -> str:
+    """Deterministic HMAC-SHA256 verification code printed in the official QR code."""
+    msg = f"{voucher.voucher_number}|{Decimal(voucher.amount):.2f}|{voucher.currency_code}|{voucher.issue_date}|{voucher.program_id}"
+    return hmac.new(settings.SECRET_KEY.encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()[:16].upper()
+
+
+def verify_voucher_signature(voucher: PaymentVoucher, sig: Optional[str]) -> bool:
+    if not sig:
+        return False
+    expected = compute_voucher_signature(voucher)
+    return hmac.compare_digest(expected, sig.strip().upper())
+
+
+def build_qr_drawing(payload: str, size_mm: float = 24.0) -> Drawing:
+    widget = qr.QrCodeWidget(payload)
+    bounds = widget.getBounds()
+    w = bounds[2] - bounds[0]
+    h = bounds[3] - bounds[1]
+    sz = size_mm * mm
+    d = Drawing(sz, sz, transform=[sz / w, 0, 0, sz / h, 0, 0])
+    d.add(widget)
+    return d
+
+
 def create_payment_voucher(
     db: Session,
     *,
@@ -114,6 +142,7 @@ def create_payment_voucher(
     voucher_number: Optional[str] = None,
     approved_by_id: Optional[int] = None,
     created_by_id: Optional[int] = None,
+    treasury_account_id: Optional[int] = None,
 ) -> PaymentVoucher:
     v_num = voucher_number.strip() if voucher_number and voucher_number.strip() else generate_voucher_number(db)
     voucher = PaymentVoucher(
@@ -138,6 +167,24 @@ def create_payment_voucher(
     )
     db.add(voucher)
     db.flush()
+
+    # Automatically post treasury outflow against cashbox/bank ledger
+    from app.services.treasury_service import record_treasury_movement
+
+    record_treasury_movement(
+        db,
+        account_id=treasury_account_id,
+        payment_method=payment_method,
+        tx_date=voucher.issue_date,
+        direction="outflow",
+        amount=amount,
+        currency_code=currency_code,
+        source_type="voucher_disbursement",
+        source_ref_id=voucher.id,
+        program_id=program_id,
+        description=f"صرف السند {voucher.voucher_number} — {beneficiary_name}: {purpose}",
+        created_by_id=created_by_id,
+    )
     return voucher
 
 
@@ -291,10 +338,44 @@ def render_voucher_pdf(db: Session, voucher: PaymentVoucher) -> bytes:
         )
     )
     elements.append(sig_table)
-    elements.append(Spacer(1, 14 * mm))
+    elements.append(Spacer(1, 8 * mm))
+
+    # Official Cryptographic QR Verification Strip
+    sig = compute_voucher_signature(voucher)
+    qr_payload = f"AKKAD-VERIFY|{voucher.voucher_number}|{voucher.amount:.2f}|{voucher.currency_code}|{voucher.issue_date}|SIG:{sig}"
+    qr_box = build_qr_drawing(qr_payload, size_mm=24.0)
+    qr_table = Table(
+        [
+            [
+                qr_box,
+                Paragraph(
+                    f"{ar('رمز التحقق الرقمي الرسمي (QR Verification)')}<br/>"
+                    f"{ar(f'رقم السند: {voucher.voucher_number} — التوقيع الرقمي: {sig}')}<br/>"
+                    f"{ar('رابط التحقق:')} /api/v1/vouchers/verify/{voucher.voucher_number}?sig={sig}",
+                    style_val,
+                ),
+            ]
+        ],
+        colWidths=[30 * mm, 148 * mm],
+    )
+    qr_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), COLOR_BG),
+                ("BOX", (0, 0), (-1, -1), 0.8, COLOR_ROYAL),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elements.append(qr_table)
+    elements.append(Spacer(1, 6 * mm))
     elements.append(
         Paragraph(
-            ar(f"صدر آلياً من نظام العقاد المحاسبي بتاريخ {datetime.now().strftime('%Y-%m-%d %H:%M')} — مستند رسمي مرتبط بالحركة المالية"),
+            ar(f"صدر آلياً من نظام العقاد المحاسبي بتاريخ {datetime.now().strftime('%Y-%m-%d %H:%M')} — مستند رسمي مرتبط بالحركة المالية وموثّق برمز تحقق QR"),
             style_foot,
         )
     )

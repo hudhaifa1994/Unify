@@ -6,6 +6,7 @@ import { formatMoney, Modal, PAYMENT_METHOD_LABELS, StatusBadge } from '../compo
 export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [programs, setPrograms] = useState<any[]>([]);
+  const [vendors, setVendors] = useState<any[]>([]);
   const [programItems, setProgramItems] = useState<any[]>([]);
   const [filterProgram, setFilterProgram] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
@@ -17,6 +18,7 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
   const [form, setForm] = useState({
     program_id: '',
     budget_item_id: '',
+    vendor_id: '',
     amount: '',
     currency_code: 'SAR',
     expense_date: new Date().toISOString().slice(0, 10),
@@ -40,6 +42,9 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
     ]);
     setExpenses(exps);
     setPrograms(progs);
+    try {
+      setVendors(await apiRequest('/vendors'));
+    } catch {}
   };
 
   useEffect(() => {
@@ -72,12 +77,13 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
           ...form,
           program_id: Number(form.program_id),
           budget_item_id: Number(form.budget_item_id),
+          vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
           voucher_number: form.voucher_number || null,
           budget_override_reason: form.allow_budget_override ? form.budget_override_reason : null,
         },
       });
       setShowAdd(false);
-      setForm({ ...form, amount: '', receiver_name: '', voucher_number: '', description: '', allow_budget_override: false, budget_override_reason: '' });
+      setForm({ ...form, vendor_id: '', amount: '', receiver_name: '', voucher_number: '', description: '', allow_budget_override: false, budget_override_reason: '' });
       load();
     } catch (ex: any) {
       alert(ex.message);
@@ -268,6 +274,20 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
               <div className="field">
                 <label>التاريخ</label>
                 <input type="date" value={form.expense_date} onChange={(e) => setForm({ ...form, expense_date: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>مورد مسجّل (اختياري)</label>
+                <select
+                  value={form.vendor_id}
+                  onChange={(e) => {
+                    const vid = e.target.value;
+                    const v = vendors.find((x) => String(x.id) === vid);
+                    setForm({ ...form, vendor_id: vid, receiver_name: v ? v.name : form.receiver_name });
+                  }}
+                >
+                  <option value="">— إدخال اسم المستلم يدوياً —</option>
+                  {vendors.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.code})</option>)}
+                </select>
               </div>
               <div className="field">
                 <label>اسم المستلم *</label>

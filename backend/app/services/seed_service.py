@@ -9,6 +9,7 @@ from app.models.auth import Permission, Role, RolePermission, User, UserRole
 from app.models.program import ExpenseCategory
 from app.models.system import Currency, ExchangeRate, SystemSetting
 from app.models.team import JobRole
+from app.models.treasury import ApprovalRule, TreasuryAccount
 
 # Complete granular permission catalog (enforced server-side)
 PERMISSIONS_CATALOG: list[tuple[str, str, str, str]] = [
@@ -56,6 +57,14 @@ PERMISSIONS_CATALOG: list[tuple[str, str, str, str]] = [
     ("settings.manage", "settings", "manage", "تعديل الإعدادات وأسعار الصرف"),
     ("backup.manage", "backup", "manage", "إدارة النسخ الاحتياطي والاستعادة والترحيل"),
     ("notifications.view", "notifications", "view", "عرض الإشعارات"),
+    # Phase 2: Treasury, Vendors, Revenues/P&L, Fiscal Locks & Tiered Approvals
+    ("treasury.view", "treasury", "view", "عرض الخزينة والحسابات البنكية وحركتها"),
+    ("treasury.manage", "treasury", "manage", "إدارة الخزائن والإيداع والسحب والتحويل"),
+    ("vendors.view", "vendors", "view", "عرض دليل الموردين وشركات التأجير"),
+    ("vendors.manage", "vendors", "manage", "إضافة وتعديل الموردين"),
+    ("revenues.view", "revenues", "view", "عرض إيرادات البرامج وتقرير الربحية P&L"),
+    ("revenues.manage", "revenues", "manage", "تسجيل وتحصيل إيرادات ورعايات البرامج"),
+    ("governance.manage", "governance", "manage", "إقفال الفترات المالية ومصفوفة الاعتمادات"),
 ]
 
 # 7 Standard Enterprise Roles (Section 8)
@@ -93,6 +102,10 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "attachments.view",
             "audit.view",
             "notifications.view",
+            "treasury.view",
+            "vendors.view",
+            "revenues.view",
+            "governance.manage",
         ],
     ),
     "financial_manager": (
@@ -118,6 +131,13 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "team.manage",
             "entitlements.create",
             "entitlements.approve",
+            "treasury.view",
+            "treasury.manage",
+            "vendors.view",
+            "vendors.manage",
+            "revenues.view",
+            "revenues.manage",
+            "governance.manage",
             "entitlements.pay",
             "entitlements.cancel",
             "advances.view",
@@ -166,6 +186,11 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "attachments.upload",
             "settings.view",
             "notifications.view",
+            "treasury.view",
+            "treasury.manage",
+            "vendors.view",
+            "vendors.manage",
+            "revenues.view",
         ],
     ),
     "production_manager": (
@@ -231,6 +256,9 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "audit.view",
             "settings.view",
             "notifications.view",
+            "treasury.view",
+            "vendors.view",
+            "revenues.view",
         ],
     ),
 }
@@ -290,6 +318,14 @@ def seed_core_reference_data(db: Session) -> None:
             db.flush()
             for p_code in perm_codes:
                 db.add(RolePermission(role_id=role.id, permission_id=perm_map[p_code].id))
+        else:
+            existing_pids = set(
+                db.scalars(select(RolePermission.permission_id).where(RolePermission.role_id == role.id)).all()
+            )
+            for p_code in perm_codes:
+                pid = perm_map[p_code].id
+                if pid not in existing_pids:
+                    db.add(RolePermission(role_id=role.id, permission_id=pid))
         role_map[code] = role
 
     # 3. Currencies (SAR base, USD, YER)
@@ -366,7 +402,61 @@ def seed_core_reference_data(db: Session) -> None:
         if not s:
             db.add(SystemSetting(key=key, value=val, description=desc))
 
-    # 8. Default System Admin account (only if no users exist yet)
+    # 8. Default Treasury Accounts (Cashbox & Main Bank)
+    if not db.scalar(select(TreasuryAccount.id).limit(1)):
+        db.add(
+            TreasuryAccount(
+                code="CASH-MAIN",
+                name_ar="الصندوق النقدي الرئيسي – العقاد",
+                account_type="cashbox",
+                currency_code="SAR",
+                opening_balance=Decimal("250000.00"),
+                is_default=True,
+                is_active=True,
+                notes="الصندوق الافتراضي للمصروفات النقدية والسلف واسترداد العهد.",
+            )
+        )
+        db.add(
+            TreasuryAccount(
+                code="BANK-MAIN",
+                name_ar="الحساب البنكي الرئيسي – شركة العقاد",
+                account_type="bank",
+                currency_code="SAR",
+                bank_name="مصرف الراجحي – حساب الشركة",
+                iban="SA0000000000000000000000",
+                opening_balance=Decimal("1000000.00"),
+                is_default=True,
+                is_active=True,
+                notes="الحساب البنكي الافتراضي للتحويلات والشيكات وتحصيل الإيرادات.",
+            )
+        )
+
+    # 9. Default Tiered Approval Matrix Rules
+    if not db.scalar(select(ApprovalRule.id).limit(1)):
+        db.add(
+            ApprovalRule(
+                entity_type="expense",
+                step_order=1,
+                min_amount_base=Decimal("0.00"),
+                max_amount_base=None,
+                required_role_code="financial_manager",
+                description_ar="المستوى الأول: اعتماد المدير المالي لكافة المصروفات",
+                is_active=True,
+            )
+        )
+        db.add(
+            ApprovalRule(
+                entity_type="expense",
+                step_order=2,
+                min_amount_base=Decimal("25000.00"),
+                max_amount_base=None,
+                required_role_code="general_manager",
+                description_ar="المستوى الثاني: اعتماد المدير العام للمصروفات التي تبلغ 25,000 فأكثر",
+                is_active=True,
+            )
+        )
+
+    # 10. Default System Admin account (only if no users exist yet)
     any_user = db.scalar(select(User.id).limit(1))
     if not any_user:
         admin = User(

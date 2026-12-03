@@ -32,6 +32,7 @@ from app.models.program import BudgetItem, Program
 from app.services.accounting import compute_budget_item_metrics
 from app.services.audit_service import log_audit
 from app.services.currency_service import convert_to_base, quantize_money
+from app.services.treasury_service import assert_date_not_locked, record_treasury_movement
 from app.services.voucher_service import create_payment_voucher, get_or_create_beneficiary
 
 ZERO = Decimal("0.00")
@@ -181,6 +182,7 @@ def disburse_advance(db: Session, advance: Advance, actor: User, payment_method:
         raise HTTPException(status_code=409, detail="تم صرف السلفة مسبقاً.")
     if advance.status != "approved":
         raise HTTPException(status_code=400, detail="يجب اعتماد السلفة أولاً قبل صرفها.")
+    assert_date_not_locked(db, advance.advance_date)
 
     voucher = create_payment_voucher(
         db,
@@ -242,6 +244,7 @@ def settle_advance(
         )
     if settlement_type not in ("expense", "cash_return"):
         raise HTTPException(status_code=400, detail="نوع التسوية يجب أن يكون expense أو cash_return.")
+    assert_date_not_locked(db, settlement_date)
 
     amt = quantize_money(amount)
     if amt <= ZERO:
@@ -306,6 +309,21 @@ def settle_advance(
         advance.settled_expense_amount = quantize_money(advance.settled_expense_amount + amt)
     else:
         advance.returned_cash_amount = quantize_money(advance.returned_cash_amount + amt)
+        # Automatically credit cashbox when advance cash is returned
+        record_treasury_movement(
+            db,
+            account_id=None,
+            payment_method="cash",
+            tx_date=settlement_date,
+            direction="inflow",
+            amount=amt,
+            currency_code=advance.currency_code,
+            source_type="advance_cash_return",
+            source_ref_id=settlement.id,
+            program_id=advance.program_id,
+            description=f"إرجاع نقدي من السلفة {advance.advance_number}: {description.strip()}",
+            created_by_id=actor.id,
+        )
 
     advance.remaining_amount = quantize_money(
         advance.amount - advance.settled_expense_amount - advance.returned_cash_amount

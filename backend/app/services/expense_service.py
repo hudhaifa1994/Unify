@@ -12,9 +12,16 @@ from app.models.auth import User
 from app.models.finance import Expense
 from app.models.operations import ApprovalAction, ApprovalRequest
 from app.models.program import BudgetItem, Program
+from app.models.treasury import Vendor
 from app.services.accounting import compute_budget_item_metrics
 from app.services.audit_service import create_notification, log_audit
 from app.services.currency_service import convert_to_base, quantize_money
+from app.services.treasury_service import (
+    assert_date_not_locked,
+    get_required_approval_rules,
+    record_treasury_movement,
+    user_has_role_code,
+)
 from app.services.voucher_service import create_payment_voucher, get_or_create_beneficiary
 
 
@@ -85,6 +92,7 @@ def create_expense(
     payment_method: str,
     description: str,
     actor: User,
+    vendor_id: Optional[int] = None,
     voucher_number: Optional[str] = None,
     explicit_rate: Optional[Decimal] = None,
     allow_budget_override: bool = False,
@@ -92,9 +100,18 @@ def create_expense(
     submit_immediately: bool = True,
     auto_approve_and_disburse: bool = False,
 ) -> Expense:
+    assert_date_not_locked(db, expense_date)
     amt = quantize_money(amount)
     if amt <= Decimal("0.00"):
         raise HTTPException(status_code=400, detail="يجب أن يكون مبلغ المصروف أكبر من صفر.")
+
+    resolved_receiver = receiver_name.strip()
+    if vendor_id is not None:
+        vendor = db.get(Vendor, vendor_id)
+        if not vendor:
+            raise HTTPException(status_code=404, detail="المورد المحدد غير موجود.")
+        if not resolved_receiver:
+            resolved_receiver = vendor.name
 
     program = db.get(Program, program_id)
     if not program or program.is_deleted:
@@ -114,14 +131,15 @@ def create_expense(
     amount_base, rate_used, rate_date = convert_to_base(
         db, amt, currency_code, on_date=expense_date, explicit_rate=explicit_rate
     )
-    beneficiary = get_or_create_beneficiary(db, receiver_name, beneficiary_type="vendor")
+    beneficiary = get_or_create_beneficiary(db, resolved_receiver, beneficiary_type="vendor")
 
     initial_status = "pending_approval" if submit_immediately else "draft"
     expense = Expense(
         program_id=program_id,
         budget_item_id=budget_item_id,
         beneficiary_id=beneficiary.id,
-        receiver_name=receiver_name.strip(),
+        vendor_id=vendor_id,
+        receiver_name=resolved_receiver,
         amount=amt,
         currency_code=currency_code,
         exchange_rate_used=rate_used,
@@ -191,10 +209,8 @@ def create_expense(
 def approve_expense(db: Session, expense: Expense, actor: User, notes: Optional[str] = None) -> Expense:
     if expense.status not in ("draft", "pending_approval"):
         raise HTTPException(status_code=400, detail=f"لا يمكن اعتماد المصروف في حالته الحالية ({expense.status}).")
+    assert_date_not_locked(db, expense.expense_date)
     before = {"status": expense.status}
-    expense.status = "approved"
-    expense.approved_by_id = actor.id
-    expense.approved_at = utcnow()
 
     req = db.scalar(
         select(ApprovalRequest).where(
@@ -203,6 +219,48 @@ def approve_expense(db: Session, expense: Expense, actor: User, notes: Optional[
             ApprovalRequest.status == "pending",
         )
     )
+
+    # Multi-level Tiered Approval Matrix check (when multiple rules apply to this amount_base)
+    rules = get_required_approval_rules(db, "expense", Decimal(expense.amount_base))
+    if len(rules) > 1 and req is not None:
+        current_idx = max(0, (req.current_step or 1) - 1)
+        if current_idx < len(rules):
+            active_rule = rules[current_idx]
+            if not user_has_role_code(actor, active_rule.required_role_code):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"المستوى {active_rule.step_order} من الاعتماد يتطلب دور ({active_rule.required_role_code}): {active_rule.description_ar}",
+                )
+            if current_idx + 1 < len(rules):
+                next_rule = rules[current_idx + 1]
+                db.add(
+                    ApprovalAction(
+                        approval_request_id=req.id,
+                        step_no=req.current_step,
+                        action="step_approved",
+                        actor_id=actor.id,
+                        notes=notes or f"اعتماد المستوى {active_rule.step_order}",
+                    )
+                )
+                req.current_step = (req.current_step or 1) + 1
+                req.summary = f"تم اعتماد المستوى {active_rule.step_order} — بانتظار: {next_rule.description_ar}"
+                log_audit(
+                    db,
+                    action="expense.approve.step",
+                    entity_type="expense",
+                    entity_id=expense.id,
+                    program_id=expense.program_id,
+                    summary=f"اعتماد المستوى {active_rule.step_order} للمصروف #{expense.id} (بانتظار المستوى {next_rule.step_order})",
+                    before=before,
+                    after={"status": expense.status, "next_step": req.current_step, "required_role": next_rule.required_role_code},
+                    actor=actor,
+                )
+                return expense
+
+    expense.status = "approved"
+    expense.approved_by_id = actor.id
+    expense.approved_at = utcnow()
+
     if req:
         req.status = "approved"
         req.decided_by_id = actor.id
@@ -280,6 +338,7 @@ def disburse_expense(db: Session, expense: Expense, actor: User) -> Expense:
         raise HTTPException(status_code=409, detail="تم صرف هذا المصروف مسبقاً ولا يمكن صرفه مرة أخرى.")
     if expense.status != "approved":
         raise HTTPException(status_code=400, detail="يجب اعتماد المصروف أولاً قبل صرفه.")
+    assert_date_not_locked(db, expense.expense_date)
 
     voucher = create_payment_voucher(
         db,
@@ -346,6 +405,7 @@ def reverse_expense(db: Session, expense: Expense, actor: User, reason: str) -> 
         )
     if not reason or not reason.strip():
         raise HTTPException(status_code=400, detail="يجب توثيق سبب الإلغاء / العكس المحاسبي.")
+    assert_date_not_locked(db, expense.expense_date)
 
     before = {"status": expense.status, "amount": str(expense.amount)}
     expense.status = "reversed"
@@ -358,6 +418,20 @@ def reverse_expense(db: Session, expense: Expense, actor: User, reason: str) -> 
         expense.voucher.reversal_reason = reason.strip()
         expense.voucher.reversed_by_id = actor.id
         expense.voucher.reversed_at = utcnow()
+        record_treasury_movement(
+            db,
+            account_id=None,
+            payment_method=expense.payment_method,
+            tx_date=date.today(),
+            direction="inflow",
+            amount=expense.amount,
+            currency_code=expense.currency_code,
+            source_type="voucher_reversal",
+            source_ref_id=expense.voucher.id,
+            program_id=expense.program_id,
+            description=f"عكس السند {expense.voucher.voucher_number}: {reason.strip()}",
+            created_by_id=actor.id,
+        )
 
     log_audit(
         db,

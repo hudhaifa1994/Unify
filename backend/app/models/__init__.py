@@ -19,6 +19,14 @@ from app.models.team import (
     ProgramTeamMember,
     TeamMember,
 )
+from app.models.treasury import (
+    ApprovalRule,
+    FiscalPeriodLock,
+    ProgramRevenue,
+    TreasuryAccount,
+    TreasuryTransaction,
+    Vendor,
+)
 
 __all__ = [
     "User",
@@ -55,4 +63,10 @@ __all__ = [
     "Notification",
     "AuditLog",
     "IdempotencyRecord",
+    "TreasuryAccount",
+    "TreasuryTransaction",
+    "Vendor",
+    "ProgramRevenue",
+    "FiscalPeriodLock",
+    "ApprovalRule",
 ]

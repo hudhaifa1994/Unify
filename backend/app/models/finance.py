@@ -74,6 +74,7 @@ class Expense(Base):
     program_id: Mapped[int] = mapped_column(ForeignKey("programs.id", ondelete="RESTRICT"), nullable=False, index=True)
     budget_item_id: Mapped[int] = mapped_column(ForeignKey("budget_items.id", ondelete="RESTRICT"), nullable=False, index=True)
     beneficiary_id: Mapped[Optional[int]] = mapped_column(ForeignKey("beneficiaries.id", ondelete="SET NULL"), nullable=True, index=True)
+    vendor_id: Mapped[Optional[int]] = mapped_column(ForeignKey("vendors.id", ondelete="SET NULL"), nullable=True, index=True)
     receiver_name: Mapped[str] = mapped_column(String(200), nullable=False)
 
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)

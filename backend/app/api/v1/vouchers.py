@@ -18,7 +18,7 @@ from app.models.program import BudgetItem, Program
 from app.schemas.all_schemas import ReasonRequest
 from app.services.entitlement_service import reverse_entitlement_payment
 from app.services.expense_service import reverse_expense
-from app.services.voucher_service import render_voucher_pdf
+from app.services.voucher_service import compute_voucher_signature, render_voucher_pdf, verify_voucher_signature
 
 router = APIRouter(prefix="/vouchers", tags=["سندات الصرف | Payment Vouchers"])
 
@@ -48,7 +48,50 @@ def _serialize_voucher(db: Session, v: PaymentVoucher) -> dict:
         "purpose": v.purpose,
         "status": v.status,
         "reversal_reason": v.reversal_reason,
+        "verification_signature": compute_voucher_signature(v),
         "created_at": v.created_at.isoformat(),
+    }
+
+
+@router.get("/verify/{voucher_number}")
+def verify_voucher_qr(
+    voucher_number: str,
+    sig: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Official QR Code authenticity verification endpoint for printed Payment Vouchers."""
+    v = db.scalar(select(PaymentVoucher).where(PaymentVoucher.voucher_number == voucher_number.strip()))
+    if not v:
+        return {
+            "found": False,
+            "authentic": False,
+            "voucher_number": voucher_number,
+            "message": "رقم السند غير مسجل في نظام العقاد المحاسبي.",
+        }
+    sig_ok = verify_voucher_signature(v, sig) if sig else False
+    prog = db.get(Program, v.program_id)
+    return {
+        "found": True,
+        "authentic": sig_ok,
+        "signature_checked": sig is not None,
+        "voucher_number": v.voucher_number,
+        "status": v.status,
+        "issue_date": str(v.issue_date),
+        "program_name": prog.name if prog else f"#{v.program_id}",
+        "beneficiary_name": v.beneficiary_name,
+        "amount": str(v.amount),
+        "currency_code": v.currency_code,
+        "payment_method": v.payment_method,
+        "reversal_reason": v.reversal_reason,
+        "message": (
+            "سند صرف رسمي صحيح ومعتمد في نظام العقاد المحاسبي."
+            if (sig_ok and v.status == "issued")
+            else (
+                "تنبيه: هذا السند صحيح التوقيع لكنه معكوس / ملغى محاسبياً."
+                if (sig_ok and v.status == "reversed")
+                else "التوقيع الرقمي (QR Signature) غير مطابق أو مفقود."
+            )
+        ),
     }
 
 

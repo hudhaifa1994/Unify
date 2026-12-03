@@ -12,6 +12,7 @@ import '../team/team_screen.dart';
 import '../advances/advances_screen.dart';
 import '../vouchers/vouchers_screen.dart';
 import '../reports/reports_screen.dart';
+import '../treasury/treasury_screen.dart';
 import '../operations/operations_screens.dart';
 
 class NavItemSpec {
@@ -39,6 +40,7 @@ List<NavItemSpec> buildNavItems(AuthUser user) {
     NavItemSpec(key: 'team', label: 'فريق العمل والمستحقات', icon: Icons.groups_rounded, permission: 'team.view', builder: () => const TeamScreen()),
     NavItemSpec(key: 'advances', label: 'السلف والتسويات', icon: Icons.swap_horiz_rounded, permission: 'advances.view', builder: () => const AdvancesScreen()),
     NavItemSpec(key: 'vouchers', label: 'سندات الصرف', icon: Icons.description_rounded, permission: 'vouchers.view', builder: () => const VouchersScreen()),
+    NavItemSpec(key: 'treasury', label: 'الخزينة والموردون والربحية', icon: Icons.account_balance_rounded, permission: 'treasury.view', builder: () => const TreasuryFinanceScreen()),
     NavItemSpec(key: 'reports', label: 'التقارير', icon: Icons.bar_chart_rounded, permission: 'reports.view', builder: () => const ReportsScreen()),
     NavItemSpec(key: 'archive', label: 'الأرشيف والمرفقات', icon: Icons.folder_copy_rounded, permission: 'attachments.view', builder: () => const ArchiveScreen()),
     NavItemSpec(key: 'users', label: 'المستخدمون والصلاحيات', icon: Icons.admin_panel_settings_rounded, permission: 'users.view', builder: () => const UsersScreen()),

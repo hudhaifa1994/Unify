@@ -12,6 +12,7 @@ from app.api.v1 import (
     programs,
     reports,
     team,
+    treasury,
     vouchers,
 )
 
@@ -28,3 +29,4 @@ api_router.include_router(approvals.router)
 api_router.include_router(reports.router)
 api_router.include_router(attachments.router)
 api_router.include_router(operations.router)
+api_router.include_router(treasury.router)

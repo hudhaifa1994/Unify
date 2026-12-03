@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bell, CheckCircle, Database, Download, Edit3, KeyRound, Plus, RefreshCw, Save, ShieldCheck, Upload, UserPlus } from 'lucide-react';
 import { apiRequest, buildDownloadUrl } from '../api/client';
 import { Modal, StatusBadge } from '../components/ui';
+import { GovernanceSection } from './TreasuryFinancePage';
 
 export function UsersAndAuditPage({ can }: { can: (perm: string) => boolean }) {
   const [tab, setTab] = useState<'users' | 'roles' | 'approvals' | 'audit'>('users');
@@ -729,6 +730,8 @@ export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
           )}
         </div>
       </div>
+
+      <GovernanceSection can={can} />
     </div>
   );
 }

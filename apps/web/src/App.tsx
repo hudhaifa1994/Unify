@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  Building2,
   FileCheck2,
   FolderArchive,
   FolderKanban,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -12,6 +14,7 @@ import {
   Search,
   Settings,
   Shield,
+  TrendingUp,
   Users,
   Wallet,
   WalletCards,
@@ -25,6 +28,7 @@ import { TeamPage } from './pages/TeamPage';
 import { AdvancesPage, VouchersPage } from './pages/AdvancesVouchersPage';
 import { ArchivePage, ReportsPage } from './pages/ReportsArchivePage';
 import { NotificationsPage, SettingsPage, UsersAndAuditPage } from './pages/AdminSettingsPage';
+import { RevenuesPnlPage, TreasuryPage, VendorsPage } from './pages/TreasuryFinancePage';
 import { Modal } from './components/ui';
 
 type PageKey =
@@ -35,6 +39,9 @@ type PageKey =
   | 'team'
   | 'advances'
   | 'vouchers'
+  | 'treasury'
+  | 'vendors'
+  | 'revenues'
   | 'reports'
   | 'archive'
   | 'users'
@@ -180,6 +187,9 @@ export function App() {
     { key: 'team', label: 'فريق العمل والمستحقات', icon: Users, perm: 'team.view' },
     { key: 'advances', label: 'السلف والتسويات', icon: WalletCards, perm: 'advances.view' },
     { key: 'vouchers', label: 'سندات الصرف', icon: FileCheck2, perm: 'vouchers.view' },
+    { key: 'treasury', label: 'الخزينة والبنوك', icon: Landmark, perm: 'treasury.view' },
+    { key: 'vendors', label: 'الموردون وشركات التأجير', icon: Building2, perm: 'vendors.view' },
+    { key: 'revenues', label: 'الإيرادات والربحية P&L', icon: TrendingUp, perm: 'revenues.view' },
     { key: 'reports', label: 'التقارير', icon: BarChart3, perm: 'reports.view' },
     { key: 'archive', label: 'الأرشيف والمرفقات', icon: FolderArchive, perm: 'attachments.view' },
     { key: 'users', label: 'المستخدمون والصلاحيات', icon: Shield, perm: 'users.view' },
@@ -275,6 +285,9 @@ export function App() {
           {page === 'team' && <TeamPage can={can} />}
           {page === 'advances' && <AdvancesPage can={can} />}
           {page === 'vouchers' && <VouchersPage can={can} />}
+          {page === 'treasury' && <TreasuryPage can={can} />}
+          {page === 'vendors' && <VendorsPage can={can} />}
+          {page === 'revenues' && <RevenuesPnlPage can={can} />}
           {page === 'reports' && <ReportsPage can={can} />}
           {page === 'archive' && <ArchivePage can={can} />}
           {page === 'users' && <UsersAndAuditPage can={can} />}

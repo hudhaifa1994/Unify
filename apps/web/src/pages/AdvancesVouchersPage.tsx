@@ -403,6 +403,16 @@ export function VouchersPage({ can }: { can: (perm: string) => boolean }) {
                     <button className="btn btn-secondary btn-sm" onClick={() => setPreviewVoucher(v)}>
                       <Eye size={13} /> معاينة
                     </button>
+                    <button
+                      className="btn btn-gold btn-sm"
+                      title="التحقق الرقمي من أصالة السند (QR Signature)"
+                      onClick={async () => {
+                        const res = await apiRequest(`/vouchers/verify/${encodeURIComponent(v.voucher_number)}?sig=${encodeURIComponent(v.verification_signature || '')}`);
+                        alert(`${res.authentic ? '✓ موثّق' : '✗ غير مطابق'}\n${res.message}\nرقم السند: ${res.voucher_number}\nالتوقيع الرقمي: ${v.verification_signature}`);
+                      }}
+                    >
+                      تحقق QR
+                    </button>
                     <a className="btn btn-navy btn-sm" href={buildDownloadUrl(`/vouchers/${v.id}/pdf`)} target="_blank" rel="noreferrer">
                       <FileDown size={13} /> PDF رسمي
                     </a>

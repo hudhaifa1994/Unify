@@ -39,6 +39,7 @@ from app.models.team import (
 from app.services.accounting import compute_budget_item_metrics, get_program_wages_budget_item
 from app.services.audit_service import create_notification, log_audit
 from app.services.currency_service import convert_to_base, quantize_money
+from app.services.treasury_service import assert_date_not_locked, record_treasury_movement
 from app.services.voucher_service import create_payment_voucher, get_or_create_beneficiary
 
 ZERO = Decimal("0.00")
@@ -420,6 +421,7 @@ def disburse_entitlement_payment(
         )
 
     pay_amt = quantize_money(amount)
+    assert_date_not_locked(db, payment_date)
     if pay_amt <= ZERO:
         raise HTTPException(status_code=400, detail="يجب أن يكون مبلغ الدفعة أكبر من صفر.")
     if pay_amt > entitlement.remaining_amount:
@@ -567,6 +569,7 @@ def reverse_entitlement_payment(db: Session, payment: Payment, actor: User, reas
         raise HTTPException(status_code=409, detail="تم عكس هذه الدفعة مسبقاً.")
     if not reason or not reason.strip():
         raise HTTPException(status_code=400, detail="يجب توثيق سبب عكس الدفعة.")
+    assert_date_not_locked(db, payment.payment_date)
 
     entitlement = db.get(Entitlement, payment.entitlement_id)
     if not entitlement:
@@ -583,6 +586,20 @@ def reverse_entitlement_payment(db: Session, payment: Payment, actor: User, reas
         payment.voucher.reversal_reason = reason.strip()
         payment.voucher.reversed_by_id = actor.id
         payment.voucher.reversed_at = utcnow()
+        record_treasury_movement(
+            db,
+            account_id=None,
+            payment_method=payment.payment_method,
+            tx_date=date.today(),
+            direction="inflow",
+            amount=payment.amount,
+            currency_code=payment.currency_code,
+            source_type="voucher_reversal",
+            source_ref_id=payment.voucher.id,
+            program_id=payment.program_id,
+            description=f"عكس سند دفعة المستحق {payment.voucher.voucher_number}: {reason.strip()}",
+            created_by_id=actor.id,
+        )
 
     # Reverse linked Expense row
     linked_exp = db.scalar(

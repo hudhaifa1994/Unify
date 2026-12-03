@@ -129,10 +129,11 @@ class BudgetTransferRequest(BaseModel):
 class ExpenseCreateRequest(BaseModel):
     program_id: int
     budget_item_id: int
+    vendor_id: Optional[int] = None
     amount: Decimal = Field(..., gt=Decimal("0"))
     currency_code: str = "SAR"
     expense_date: date = Field(default_factory=date.today)
-    receiver_name: str = Field(..., min_length=2, max_length=200)
+    receiver_name: str = Field(default="", max_length=200)
     payment_method: str = "cash"
     voucher_number: Optional[str] = None
     description: str = Field(..., min_length=2)
@@ -295,3 +296,87 @@ class SettingUpdateRequest(BaseModel):
 
 class BackupCreateRequest(BaseModel):
     notes: Optional[str] = None
+
+
+# ---------- Phase 2: Treasury, Vendors, Revenues/P&L, Fiscal Locks & Approval Matrix ----------
+class TreasuryAccountCreateRequest(BaseModel):
+    code: str = Field(..., min_length=2, max_length=40)
+    name_ar: str = Field(..., min_length=2, max_length=180)
+    account_type: str = "cashbox"  # cashbox | bank
+    currency_code: str = "SAR"
+    bank_name: Optional[str] = None
+    iban: Optional[str] = None
+    opening_balance: Decimal = Field(default=Decimal("0.00"))
+    is_default: bool = False
+    notes: Optional[str] = None
+
+
+class TreasuryMovementCreateRequest(BaseModel):
+    account_id: int
+    direction: str  # inflow | outflow
+    amount: Decimal = Field(..., gt=Decimal("0"))
+    tx_date: date = Field(default_factory=date.today)
+    program_id: Optional[int] = None
+    description: str = Field(..., min_length=2)
+
+
+class TreasuryTransferRequest(BaseModel):
+    from_account_id: int
+    to_account_id: int
+    amount: Decimal = Field(..., gt=Decimal("0"))
+    tx_date: date = Field(default_factory=date.today)
+    description: str = Field(default="تحويل بين حسابات الخزينة")
+
+
+class VendorCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=200)
+    category: str = "general"
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    tax_number: Optional[str] = None
+    bank_account_info: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class VendorUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    category: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    tax_number: Optional[str] = None
+    bank_account_info: Optional[str] = None
+    notes: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class ProgramRevenueCreateRequest(BaseModel):
+    program_id: int
+    revenue_type: str = "broadcast_sale"
+    client_name: str = Field(..., min_length=2, max_length=200)
+    contract_ref: Optional[str] = None
+    amount: Decimal = Field(..., gt=Decimal("0"))
+    currency_code: str = "SAR"
+    expected_date: date = Field(default_factory=date.today)
+    notes: Optional[str] = None
+
+
+class ProgramRevenueCollectRequest(BaseModel):
+    received_date: date = Field(default_factory=date.today)
+    treasury_account_id: Optional[int] = None
+    notes: Optional[str] = None
+
+
+class FiscalPeriodLockCreateRequest(BaseModel):
+    period_name: str = Field(..., min_length=2, max_length=120)
+    start_date: date
+    end_date: date
+    reason: Optional[str] = None
+
+
+class ApprovalRuleCreateRequest(BaseModel):
+    entity_type: str = "expense"
+    step_order: int = Field(..., ge=1, le=5)
+    min_amount_base: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    max_amount_base: Optional[Decimal] = None
+    required_role_code: str = Field(..., min_length=2, max_length=64)
+    description_ar: str = Field(..., min_length=2, max_length=200)
