@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../network/api_client.dart';
 
@@ -36,10 +37,11 @@ class AuthUser {
 }
 
 class AuthState {
-  const AuthState({this.user, this.loading = false, this.error});
+  const AuthState({this.user, this.loading = false, this.error, this.needs2fa = false});
   final AuthUser? user;
   final bool loading;
   final String? error;
+  final bool needs2fa;
   bool get isAuthenticated => user != null;
 }
 
@@ -65,19 +67,39 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> login(String username, String password, {String deviceName = 'Flutter App'}) async {
-    state = const AuthState(loading: true);
+  Future<bool> login(String username, String password, {String? totpCode, String deviceName = 'Flutter App'}) async {
+    state = AuthState(loading: true, needs2fa: state.needs2fa);
     try {
-      final resp = await _api.dio.post('/auth/login', data: {
+      final payload = <String, dynamic>{
         'username': username.trim(),
         'password': password,
         'device_name': deviceName,
-      });
+      };
+      if (totpCode != null && totpCode.trim().isNotEmpty) {
+        payload['totp_code'] = totpCode.trim();
+      }
+      final resp = await _api.dio.post('/auth/login', data: payload);
       await _api.saveTokens(resp.data['access_token'], resp.data['refresh_token']);
-      state = AuthState(user: AuthUser.fromJson(resp.data['user']), loading: false);
+      state = AuthState(user: AuthUser.fromJson(resp.data['user']), loading: false, needs2fa: false);
       return true;
-    } catch (e) {
-      state = AuthState(loading: false, error: 'فشل تسجيل الدخول. تحقق من اسم المستخدم وكلمة المرور.');
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map ? (e.response?.data['detail']?.toString() ?? '') : '';
+      if (e.response?.statusCode == 403 && detail.contains('2FA_REQUIRED')) {
+        state = const AuthState(
+          loading: false,
+          needs2fa: true,
+          error: 'الحساب محمي بالمصادقة الثنائية (2FA). أدخل الرمز السداسي من تطبيق Authenticator.',
+        );
+        return false;
+      }
+      state = AuthState(
+        loading: false,
+        needs2fa: state.needs2fa,
+        error: detail.isNotEmpty ? detail : 'فشل تسجيل الدخول. تحقق من اسم المستخدم وكلمة المرور.',
+      );
+      return false;
+    } catch (_) {
+      state = AuthState(loading: false, needs2fa: state.needs2fa, error: 'فشل تسجيل الدخول. تحقق من الاتصال بالخادم.');
       return false;
     }
   }

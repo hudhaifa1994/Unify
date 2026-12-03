@@ -224,6 +224,17 @@ export function TeamPage({ can }: { can: (perm: string) => boolean }) {
                           <SlidersHorizontal size={13} /> خصم/تسوية
                         </button>
                       )}
+                      {e.program_team_member_id && (
+                        <a
+                          className="btn btn-navy btn-sm"
+                          href={buildDownloadUrl(`/team/assignments/${e.program_team_member_id}/contract/pdf`)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="توليد عقد العمل الرسمي PDF"
+                        >
+                          <FileDown size={13} /> عقد PDF
+                        </a>
+                      )}
                     </td>
                   </tr>
                 ))}

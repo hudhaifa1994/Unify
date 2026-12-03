@@ -10,6 +10,11 @@ class LoginRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=120)
     password: str = Field(..., min_length=4, max_length=128)
     device_name: Optional[str] = "Web/Desktop Client"
+    totp_code: Optional[str] = None
+
+
+class TotpCodeRequest(BaseModel):
+    code: str = Field(..., min_length=6, max_length=10)
 
 
 class RefreshRequest(BaseModel):
@@ -136,6 +141,8 @@ class ExpenseCreateRequest(BaseModel):
     receiver_name: str = Field(default="", max_length=200)
     payment_method: str = "cash"
     voucher_number: Optional[str] = None
+    episode_number: Optional[int] = Field(default=None, ge=1)
+    shooting_day: Optional[int] = Field(default=None, ge=1)
     description: str = Field(..., min_length=2)
     explicit_rate: Optional[Decimal] = None
     allow_budget_override: bool = False

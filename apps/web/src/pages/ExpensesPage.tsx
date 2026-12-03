@@ -25,6 +25,8 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
     receiver_name: '',
     payment_method: 'cash',
     voucher_number: '',
+    episode_number: '',
+    shooting_day: '',
     description: '',
     allow_budget_override: false,
     budget_override_reason: '',
@@ -78,12 +80,14 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
           program_id: Number(form.program_id),
           budget_item_id: Number(form.budget_item_id),
           vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
+          episode_number: form.episode_number ? Number(form.episode_number) : null,
+          shooting_day: form.shooting_day ? Number(form.shooting_day) : null,
           voucher_number: form.voucher_number || null,
           budget_override_reason: form.allow_budget_override ? form.budget_override_reason : null,
         },
       });
       setShowAdd(false);
-      setForm({ ...form, vendor_id: '', amount: '', receiver_name: '', voucher_number: '', description: '', allow_budget_override: false, budget_override_reason: '' });
+      setForm({ ...form, vendor_id: '', amount: '', receiver_name: '', voucher_number: '', episode_number: '', shooting_day: '', description: '', allow_budget_override: false, budget_override_reason: '' });
       load();
     } catch (ex: any) {
       alert(ex.message);
@@ -150,7 +154,15 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
                   <td>{e.program_name}</td>
                   <td>{e.budget_item_name}</td>
                   <td>{e.receiver_name}</td>
-                  <td>{e.description}</td>
+                  <td>
+                    {e.description}
+                    {(e.episode_number || e.shooting_day) && (
+                      <div style={{ marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {e.episode_number ? <span className="badge badge-info">حلقة #{e.episode_number}</span> : null}
+                        {e.shooting_day ? <span className="badge badge-warn">يوم تصوير #{e.shooting_day}</span> : null}
+                      </div>
+                    )}
+                  </td>
                   <td><strong>{formatMoney(e.amount, e.currency_code)}</strong></td>
                   <td>
                     {e.voucher_id ? (
@@ -298,6 +310,14 @@ export function ExpensesPage({ can }: { can: (perm: string) => boolean }) {
                 <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })}>
                   {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
+              </div>
+              <div className="field">
+                <label>رقم الحلقة (اختياري)</label>
+                <input type="number" min="1" placeholder="مثال: 1" value={form.episode_number} onChange={(e) => setForm({ ...form, episode_number: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>يوم التصوير (اختياري)</label>
+                <input type="number" min="1" placeholder="مثال: 3" value={form.shooting_day} onChange={(e) => setForm({ ...form, shooting_day: e.target.value })} />
               </div>
             </div>
             <div className="field">

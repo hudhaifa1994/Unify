@@ -11,6 +11,7 @@ from app.core.permissions import get_user_accessible_program_ids, require_permis
 from app.models.auth import User
 from app.models.finance import Expense
 from app.models.program import Program
+from app.models.team import ProgramTeamMember
 from app.models.treasury import (
     ApprovalRule,
     FiscalPeriodLock,
@@ -32,6 +33,12 @@ from app.schemas.all_schemas import (
 )
 from app.services.audit_service import log_audit
 from app.services.currency_service import convert_to_base, get_base_currency, quantize_money
+from app.services.phase3_service import (
+    compute_episode_costing,
+    compute_general_ledger_and_trial_balance,
+    render_team_contract_pdf,
+    render_trial_balance_pdf,
+)
 from app.services.treasury_service import (
     assert_date_not_locked,
     compute_account_summary,
@@ -714,3 +721,56 @@ def delete_approval_rule(
     db.delete(rule)
     db.commit()
     return {"deleted": True, "id": rule_id}
+
+
+# ==============================================================================
+# 5. PHASE 3: EPISODE COSTING, TEAM CONTRACT PDF & DOUBLE-ENTRY TRIAL BALANCE
+# ==============================================================================
+@router.get("/programs/{program_id}/episode-costing")
+def get_program_episode_costing(
+    program_id: int,
+    user: User = Depends(require_permission("programs.view")),
+    db: Session = Depends(get_db),
+):
+    prog = db.get(Program, program_id)
+    if not prog or prog.is_deleted:
+        raise HTTPException(status_code=404, detail="البرنامج غير موجود.")
+    return compute_episode_costing(db, prog)
+
+
+@router.get("/team/assignments/{assignment_id}/contract/pdf")
+def export_team_contract_pdf(
+    assignment_id: int,
+    user: User = Depends(require_permission("team.view")),
+    db: Session = Depends(get_db),
+):
+    assignment = db.get(ProgramTeamMember, assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="تكليف عضو الفريق غير موجود.")
+    pdf_bytes = render_team_contract_pdf(db, assignment)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="team_contract_{assignment_id}.pdf"'},
+    )
+
+
+@router.get("/gl/trial-balance")
+def get_trial_balance(
+    user: User = Depends(require_permission("reports.view")),
+    db: Session = Depends(get_db),
+):
+    return compute_general_ledger_and_trial_balance(db)
+
+
+@router.get("/gl/trial-balance/pdf")
+def export_trial_balance_pdf(
+    user: User = Depends(require_permission("reports.export")),
+    db: Session = Depends(get_db),
+):
+    pdf_bytes = render_trial_balance_pdf(db)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="al_akkad_trial_balance.pdf"'},
+    )

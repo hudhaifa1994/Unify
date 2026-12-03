@@ -90,10 +90,21 @@ jobs:
           flutter pub get
           flutter test test/akkad_app_test.dart
           flutter build windows --release
+      - name: Build Windows Inno Setup Installer (.exe)
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "deploy\windows\al_akkad_installer.iss"
       - uses: actions/upload-artifact@v4
         with:
           name: al-akkad-windows-x64
           path: apps/flutter_app/build/windows/x64/runner/Release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: al-akkad-windows-installer-exe
+          path: dist/windows-installer/AlAkkadAccountingSetup-x64.exe
 
   flutter-ios:
     name: Flutter iOS Release Build (Unsigned CI Verification)

@@ -21,12 +21,17 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
   Map<String, dynamic> _pnl = {'programs': [], 'totals': {}};
   List<Map<String, dynamic>> _locks = [];
   List<Map<String, dynamic>> _rules = [];
+  Map<String, dynamic> _trialBalance = {
+    'trial_balance': [],
+    'totals': {'total_debit': '0.00', 'total_credit': '0.00'},
+    'is_balanced': true,
+  };
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
     _load();
   }
 
@@ -46,6 +51,7 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
         api.get('/revenues/pnl'),
         api.get('/governance/period-locks'),
         api.get('/governance/approval-rules'),
+        api.get('/gl/trial-balance'),
       ]);
       setState(() {
         _treasury = Map<String, dynamic>.from(res[0].data);
@@ -53,6 +59,7 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
         _pnl = Map<String, dynamic>.from(res[2].data);
         _locks = List<Map<String, dynamic>>.from(res[3].data);
         _rules = List<Map<String, dynamic>>.from(res[4].data);
+        _trialBalance = Map<String, dynamic>.from(res[5].data);
         _loading = false;
       });
     } catch (_) {
@@ -149,6 +156,12 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
     await launchUrl(Uri.parse('${api.baseUrl}/vendors/$vendorId/statement/pdf?token=$token'), mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _openTrialBalancePdf() async {
+    final api = ref.read(apiClientProvider);
+    final token = await api.readAccessToken();
+    await launchUrl(Uri.parse('${api.baseUrl}/gl/trial-balance/pdf?token=$token'), mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
@@ -171,6 +184,7 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
               Tab(text: 'الموردون (${_vendors.length})'),
               Tab(text: 'الإيرادات والربحية P&L (${pnlPrograms.length})'),
               Tab(text: 'الإقفال والاعتمادات (${_locks.length})'),
+              const Tab(text: 'ميزان المراجعة GL'),
             ],
           ),
           Expanded(
@@ -286,6 +300,61 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
                                   leading: const Icon(Icons.verified_user_rounded, color: AkkadColors.royalBlue),
                                   title: Text('المستوى ${r['step_order']}: ${r['description_ar']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                                   subtitle: Text('الحد الأدنى: ${formatMoney(r['min_amount_base'], currency: cur)} • الدور: ${r['required_role_code']}'),
+                                ),
+                              )),
+                        ],
+                      ),
+                      // 5. Phase 3 General Ledger & Trial Balance
+                      ListView(
+                        padding: const EdgeInsets.all(20),
+                        children: [
+                          Card(
+                            color: AkkadColors.deepNavy,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Wrap(
+                                spacing: 20,
+                                runSpacing: 10,
+                                alignment: WrapAlignment.spaceBetween,
+                                children: [
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'المدين: ${formatMoney((_trialBalance['totals'] as Map?)?['total_debit'] ?? 0, currency: cur)} • الدائن: ${formatMoney((_trialBalance['totals'] as Map?)?['total_credit'] ?? 0, currency: cur)}',
+                                        style: const TextStyle(color: AkkadColors.gold, fontWeight: FontWeight.w800),
+                                      ),
+                                      Text(
+                                        _trialBalance['is_balanced'] == true ? 'حالة الميزان: متوازن 100% ✓' : 'حالة الميزان: يحتاج مراجعة',
+                                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                  ElevatedButton.icon(
+                                    onPressed: _openTrialBalancePdf,
+                                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+                                    label: const Text('تصدير ميزان المراجعة PDF'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...List<Map<String, dynamic>>.from(_trialBalance['trial_balance'] ?? const []).map((acc) => Card(
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: AkkadColors.royalBlue,
+                                    child: Text(acc['account_code'].toString(), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                                  ),
+                                  title: Text(acc['account_name_ar'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text('مدين: ${formatMoney(acc['total_debit'], currency: cur)} • دائن: ${formatMoney(acc['total_credit'], currency: cur)}'),
+                                  trailing: Text(
+                                    formatMoney(
+                                      (double.tryParse(acc['net_debit'].toString()) ?? 0) > 0 ? acc['net_debit'] : acc['net_credit'],
+                                      currency: cur,
+                                    ),
+                                    style: const TextStyle(fontWeight: FontWeight.w800),
+                                  ),
                                 ),
                               )),
                         ],

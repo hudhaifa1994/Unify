@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle, Download, Edit3, FileText, Plus, Upload, Users } from 'lucide-react';
 import { apiRequest, buildDownloadUrl } from '../api/client';
 import { CONTRACT_TYPE_LABELS, formatMoney, Modal, PAYMENT_METHOD_LABELS, StatusBadge } from '../components/ui';
+import { EpisodeCostingPanel } from './Phase3Page';
 
 export function ProgramsPage({
   selectedProgramId,
@@ -494,11 +495,12 @@ function ProgramDetailView({
         </div>
       </div>
 
-      {/* Mandatory 8 Program Tabs */}
+      {/* Program Tabs including Phase 3 Episode & Shooting-Day Costing */}
       <div className="tabs">
         {[
           ['overview', 'نظرة عامة'],
           ['budget', 'الميزانية'],
+          ['episodes', 'تكلفة الحلقات والتصوير'],
           ['expenses', 'المصروفات'],
           ['team', 'فريق العمل'],
           ['entitlements', 'المستحقات والدفعات'],
@@ -511,6 +513,8 @@ function ProgramDetailView({
           </button>
         ))}
       </div>
+
+      {tab === 'episodes' && <EpisodeCostingPanel programId={programId} />}
 
       {tab === 'overview' && (
         <div>

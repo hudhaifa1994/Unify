@@ -145,9 +145,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                 Container(
                   height: 62,
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  decoration: const BoxDecoration(
-                    color: AkkadColors.white,
-                    border: Border(bottom: BorderSide(color: AkkadColors.border)),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    border: const Border(bottom: BorderSide(color: AkkadColors.border)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -156,10 +156,23 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                         children: [
                           Icon(active.icon, color: AkkadColors.royalBlue, size: 20),
                           const SizedBox(width: 8),
-                          Text('العقاد المحاسبي  /  ${active.label}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AkkadColors.deepNavy)),
+                          Text('العقاد المحاسبي  /  ${active.label}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                         ],
                       ),
-                      Text('شركة العقاد للإنتاج الإعلامي والفني', style: const TextStyle(fontSize: 12, color: AkkadColors.textMuted)),
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip: ref.watch(themeModeProvider) == ThemeMode.dark ? 'الوضع النهاري' : 'الوضع الليلي',
+                            icon: Icon(ref.watch(themeModeProvider) == ThemeMode.dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+                            onPressed: () {
+                              final cur = ref.read(themeModeProvider);
+                              ref.read(themeModeProvider.notifier).state = cur == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('شركة العقاد للإنتاج الإعلامي والفني', style: TextStyle(fontSize: 12, color: AkkadColors.textMuted)),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -203,6 +216,17 @@ class _MobileShellState extends ConsumerState<MobileShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: ref.watch(themeModeProvider) == ThemeMode.dark ? 'الوضع النهاري' : 'الوضع الليلي',
+            icon: Icon(
+              ref.watch(themeModeProvider) == ThemeMode.dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+              color: AkkadColors.gold,
+            ),
+            onPressed: () {
+              final cur = ref.read(themeModeProvider);
+              ref.read(themeModeProvider.notifier).state = cur == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+            },
+          ),
           if (syncState.queue.isNotEmpty)
             IconButton(
               icon: Badge(label: Text('${syncState.queue.length}'), child: const Icon(Icons.sync_rounded, color: AkkadColors.gold)),

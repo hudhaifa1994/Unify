@@ -14,18 +14,24 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  final _totpCtrl = TextEditingController();
   bool _obscure = true;
 
   @override
   void dispose() {
     _userCtrl.dispose();
     _passCtrl.dispose();
+    _totpCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_userCtrl.text.trim().isEmpty || _passCtrl.text.isEmpty) return;
-    await ref.read(authProvider.notifier).login(_userCtrl.text, _passCtrl.text);
+    await ref.read(authProvider.notifier).login(
+          _userCtrl.text,
+          _passCtrl.text,
+          totpCode: _totpCtrl.text.trim().isNotEmpty ? _totpCtrl.text.trim() : null,
+        );
   }
 
   @override
@@ -78,6 +84,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                     ),
+                    if (auth.needs2fa) ...[
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _totpCtrl,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        onSubmitted: (_) => _submit(),
+                        decoration: const InputDecoration(
+                          labelText: 'رمز المصادقة الثنائية (2FA — 6 أرقام)',
+                          prefixIcon: Icon(Icons.verified_user_outlined),
+                          counterText: '',
+                        ),
+                      ),
+                    ],
                     if (auth.error != null) ...[
                       const SizedBox(height: 12),
                       Text(auth.error!, style: const TextStyle(color: AkkadColors.danger, fontSize: 12)),

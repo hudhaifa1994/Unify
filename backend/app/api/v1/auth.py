@@ -7,14 +7,17 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import get_current_user, get_user_permissions
 from app.core.security import (
+    build_totp_uri,
     create_access_token,
     generate_refresh_token,
+    generate_totp_secret,
     hash_refresh_token,
     utcnow,
     verify_password,
+    verify_totp,
 )
 from app.models.auth import RefreshToken, User, UserRole
-from app.schemas.all_schemas import LoginRequest, RefreshRequest, TokenResponse
+from app.schemas.all_schemas import LoginRequest, RefreshRequest, TokenResponse, TotpCodeRequest
 from app.services.audit_service import log_audit
 
 router = APIRouter(prefix="/auth", tags=["المصادقة والجلسات | Authentication"])
@@ -33,6 +36,7 @@ def _serialize_user(db: Session, user: User) -> dict:
         "phone": user.phone,
         "is_active": user.is_active,
         "is_superuser": user.is_superuser,
+        "totp_enabled": bool(user.totp_enabled),
         "roles": [
             {
                 "id": ur.role.id,
@@ -74,6 +78,12 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             user.failed_login_attempts = 0
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="اسم المستخدم أو كلمة المرور غير صحيحة.")
+
+    if user.totp_enabled and user.totp_secret:
+        if not payload.totp_code:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="2FA_REQUIRED")
+        if not verify_totp(user.totp_secret, payload.totp_code):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="رمز التحقق الثنائي (2FA) غير صحيح أو منتهي الصلاحية.")
 
     user.failed_login_attempts = 0
     user.locked_until = None
@@ -160,3 +170,42 @@ def logout(payload: RefreshRequest, user: User = Depends(get_current_user), db: 
 @router.get("/me")
 def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return _serialize_user(db, user)
+
+
+@router.post("/2fa/setup")
+def setup_2fa(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Generate a new RFC 6238 TOTP secret & provisioning URI for Authenticator apps."""
+    secret = generate_totp_secret()
+    user.totp_secret = secret
+    user.totp_enabled = False
+    db.commit()
+    return {
+        "secret": secret,
+        "otpauth_uri": build_totp_uri(user.username, secret),
+        "totp_enabled": False,
+    }
+
+
+@router.post("/2fa/enable")
+def enable_2fa(payload: TotpCodeRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not user.totp_secret:
+        raise HTTPException(status_code=400, detail="يرجى بدء إعداد المصادقة الثنائية أولاً (/auth/2fa/setup).")
+    if not verify_totp(user.totp_secret, payload.code):
+        raise HTTPException(status_code=400, detail="رمز التحقق (6 أرقام) غير صحيح.")
+    user.totp_enabled = True
+    log_audit(db, action="auth.2fa.enable", entity_type="user", entity_id=user.id, summary="تفعيل المصادقة الثنائية (2FA)", actor=user)
+    db.commit()
+    return {"totp_enabled": True, "message": "تم تفعيل المصادقة الثنائية بنجاح."}
+
+
+@router.post("/2fa/disable")
+def disable_2fa(payload: TotpCodeRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not user.totp_enabled or not user.totp_secret:
+        return {"totp_enabled": False, "message": "المصادقة الثنائية غير مفعلة أصلاً."}
+    if not verify_totp(user.totp_secret, payload.code):
+        raise HTTPException(status_code=400, detail="رمز التحقق غير صحيح؛ تعذر تعطيل المصادقة الثنائية.")
+    user.totp_enabled = False
+    user.totp_secret = None
+    log_audit(db, action="auth.2fa.disable", entity_type="user", entity_id=user.id, summary="تعطيل المصادقة الثنائية (2FA)", actor=user)
+    db.commit()
+    return {"totp_enabled": False, "message": "تم تعطيل المصادقة الثنائية."}

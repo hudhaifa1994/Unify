@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+/// Reactive ThemeMode provider for Light / Dark enterprise mode switching.
+final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 
 /// Official AL AKKAD Brand Color System (derived strictly from Section 4.2 & official logo).
 class AkkadColors {
@@ -77,6 +81,73 @@ class AkkadTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: AkkadColors.royalBlue, width: 1.6),
+        ),
+      ),
+    );
+  }
+
+  static ThemeData dark() {
+    const darkBg = Color(0xFF0B1220);
+    const darkSurface = Color(0xFF131D33);
+    const darkBorder = Color(0xFF24324D);
+    const darkInk = Color(0xFFE2E8F0);
+
+    final baseText = GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme).apply(
+      bodyColor: darkInk,
+      displayColor: Colors.white,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: darkBg,
+      colorScheme: const ColorScheme.dark(
+        primary: AkkadColors.lightBlue,
+        onPrimary: AkkadColors.deepNavy,
+        secondary: AkkadColors.gold,
+        onSecondary: AkkadColors.deepNavy,
+        tertiary: AkkadColors.gold,
+        error: Color(0xFFF87171),
+        surface: darkSurface,
+        onSurface: darkInk,
+      ),
+      textTheme: baseText,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AkkadColors.deepNavy,
+        foregroundColor: AkkadColors.white,
+        elevation: 0,
+        centerTitle: false,
+      ),
+      cardTheme: CardTheme(
+        color: darkSurface,
+        elevation: 0.5,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: darkBorder),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AkkadColors.royalBlue,
+          foregroundColor: AkkadColors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF0D1628),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AkkadColors.gold, width: 1.6),
         ),
       ),
     );

@@ -10,10 +10,13 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Receipt,
+  Scale,
   Search,
   Settings,
   Shield,
+  Sun,
   TrendingUp,
   Users,
   Wallet,
@@ -29,6 +32,7 @@ import { AdvancesPage, VouchersPage } from './pages/AdvancesVouchersPage';
 import { ArchivePage, ReportsPage } from './pages/ReportsArchivePage';
 import { NotificationsPage, SettingsPage, UsersAndAuditPage } from './pages/AdminSettingsPage';
 import { RevenuesPnlPage, TreasuryPage, VendorsPage } from './pages/TreasuryFinancePage';
+import { TrialBalancePage } from './pages/Phase3Page';
 import { Modal } from './components/ui';
 
 type PageKey =
@@ -42,6 +46,7 @@ type PageKey =
   | 'treasury'
   | 'vendors'
   | 'revenues'
+  | 'trial_balance'
   | 'reports'
   | 'archive'
   | 'users'
@@ -55,12 +60,23 @@ export function App() {
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('akkad_theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
 
   // Login state
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('Admin@2026!');
+  const [totpCode, setTotpCode] = useState('');
+  const [needs2fa, setNeeds2fa] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('akkad_theme', theme);
+  }, [theme]);
 
   // Global search state
   const [searchTerm, setSearchTerm] = useState('');
@@ -102,13 +118,25 @@ export function App() {
     try {
       const resp = await apiRequest('/auth/login', {
         method: 'POST',
-        body: { username, password, device_name: 'Al Akkad Web Enterprise' },
+        body: {
+          username,
+          password,
+          totp_code: totpCode.trim() || undefined,
+          device_name: 'Al Akkad Web Enterprise',
+        },
       });
       setTokens(resp.access_token, resp.refresh_token);
       setUser(resp.user);
+      setNeeds2fa(false);
+      setTotpCode('');
       refreshUnread();
     } catch (ex: any) {
-      setLoginError(ex.message);
+      if (String(ex.message || '').includes('2FA_REQUIRED')) {
+        setNeeds2fa(true);
+        setLoginError('الحساب محمي بالمصادقة الثنائية (2FA). يرجى إدخال الرمز السداسي من تطبيق Authenticator.');
+      } else {
+        setLoginError(ex.message);
+      }
     } finally {
       setLoggingIn(false);
     }
@@ -162,6 +190,19 @@ export function App() {
               <label>كلمة المرور</label>
               <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
+            {needs2fa && (
+              <div className="field">
+                <label>رمز المصادقة الثنائية (2FA — 6 أرقام)</label>
+                <input
+                  required
+                  maxLength={6}
+                  autoFocus
+                  placeholder="123456"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                />
+              </div>
+            )}
             {loginError && <div className="alert-banner alert-danger">{loginError}</div>}
             <button className="btn" type="submit" disabled={loggingIn} style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}>
               {loggingIn ? 'جارٍ التحقق...' : 'تسجيل الدخول الآمن'}
@@ -190,6 +231,7 @@ export function App() {
     { key: 'treasury', label: 'الخزينة والبنوك', icon: Landmark, perm: 'treasury.view' },
     { key: 'vendors', label: 'الموردون وشركات التأجير', icon: Building2, perm: 'vendors.view' },
     { key: 'revenues', label: 'الإيرادات والربحية P&L', icon: TrendingUp, perm: 'revenues.view' },
+    { key: 'trial_balance', label: 'ميزان المراجعة (GL)', icon: Scale, perm: 'reports.view' },
     { key: 'reports', label: 'التقارير', icon: BarChart3, perm: 'reports.view' },
     { key: 'archive', label: 'الأرشيف والمرفقات', icon: FolderArchive, perm: 'attachments.view' },
     { key: 'users', label: 'المستخدمون والصلاحيات', icon: Shield, perm: 'users.view' },
@@ -257,14 +299,25 @@ export function App() {
             <span style={{ color: '#0755B8' }}>{activeNav?.label}</span>
           </div>
 
-          <form className="global-search" onSubmit={runGlobalSearch}>
-            <Search size={16} color="#64748B" />
-            <input
-              placeholder="بحث موحّد: برامج، فريق، مصروفات، سلف، سندات..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </form>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              title={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'}
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              <span>{theme === 'dark' ? 'نهاري' : 'ليلي'}</span>
+            </button>
+            <form className="global-search" onSubmit={runGlobalSearch}>
+              <Search size={16} color="#64748B" />
+              <input
+                placeholder="بحث موحّد: برامج، فريق، مصروفات، سلف، سندات..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </form>
+          </div>
         </header>
 
         <main className="content">
@@ -288,6 +341,7 @@ export function App() {
           {page === 'treasury' && <TreasuryPage can={can} />}
           {page === 'vendors' && <VendorsPage can={can} />}
           {page === 'revenues' && <RevenuesPnlPage can={can} />}
+          {page === 'trial_balance' && <TrialBalancePage />}
           {page === 'reports' && <ReportsPage can={can} />}
           {page === 'archive' && <ArchivePage can={can} />}
           {page === 'users' && <UsersAndAuditPage can={can} />}

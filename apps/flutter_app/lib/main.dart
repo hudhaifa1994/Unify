@@ -18,6 +18,7 @@ class AlAkkadAccountingApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
+    final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
       title: 'العقاد – النظام المحاسبي | AL AKKAD ACCOUNTING SYSTEM',
@@ -30,6 +31,8 @@ class AlAkkadAccountingApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: AkkadTheme.light(),
+      darkTheme: AkkadTheme.dark(),
+      themeMode: themeMode,
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),

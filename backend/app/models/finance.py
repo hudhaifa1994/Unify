@@ -87,6 +87,8 @@ class Expense(Base):
     payment_method: Mapped[str] = mapped_column(String(32), default="cash", nullable=False)
     voucher_number: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True, index=True)
     voucher_id: Mapped[Optional[int]] = mapped_column(ForeignKey("payment_vouchers.id", ondelete="SET NULL"), nullable=True, index=True)
+    episode_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    shooting_day: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
 
     source_type: Mapped[str] = mapped_column(String(32), default="direct", nullable=False)  # direct, entitlement_payment, advance_settlement

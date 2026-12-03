@@ -126,6 +126,12 @@ class _TeamScreenState extends ConsumerState<TeamScreen> with SingleTickerProvid
     await launchUrl(Uri.parse('${api.baseUrl}/team/members/$memberId/statement/pdf?token=$token'), mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _openContractPdf(int assignmentId) async {
+    final api = ref.read(apiClientProvider);
+    final token = await api.readAccessToken();
+    await launchUrl(Uri.parse('${api.baseUrl}/team/assignments/$assignmentId/contract/pdf?token=$token'), mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
@@ -198,6 +204,12 @@ class _TeamScreenState extends ConsumerState<TeamScreen> with SingleTickerProvid
                                           ElevatedButton(
                                             onPressed: () => _showPayDialog(e),
                                             child: const Text('صرف دفعة'),
+                                          ),
+                                        if (e['program_team_member_id'] != null)
+                                          OutlinedButton.icon(
+                                            onPressed: () => _openContractPdf(e['program_team_member_id'] as int),
+                                            icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+                                            label: const Text('عقد العمل PDF'),
                                           ),
                                       ],
                                     ),
