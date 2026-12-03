@@ -73,7 +73,7 @@ jobs:
 
   flutter-windows:
     name: Flutter Windows x64 Desktop Build
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: nuget/setup-nuget@v2
