@@ -67,27 +67,27 @@ jobs:
           cp -r ../../assets/branding/android/mipmap-* android/app/src/main/res/
           flutter build apk --release
           flutter build appbundle --release
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/AlAkkadAccounting-v1.1.0.apk
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/AlAkkadAccounting-v1.2.0.apk
       - uses: actions/upload-artifact@v4
         with:
           name: al-akkad-android-release
           path: |
-            apps/flutter_app/build/app/outputs/flutter-apk/AlAkkadAccounting-v1.1.0.apk
+            apps/flutter_app/build/app/outputs/flutter-apk/AlAkkadAccounting-v1.2.0.apk
             apps/flutter_app/build/app/outputs/flutter-apk/app-release.apk
             apps/flutter_app/build/app/outputs/bundle/release/app-release.aab
       - name: Publish Direct Download APK Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.1.0-android"
-          APK="apps/flutter_app/build/app/outputs/flutter-apk/AlAkkadAccounting-v1.1.0.apk"
+          TAG="v1.2.0-android"
+          APK="apps/flutter_app/build/app/outputs/flutter-apk/AlAkkadAccounting-v1.2.0.apk"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
           else
             gh release create "$TAG" "$APK" \
               --target "${{ github.sha }}" \
-              --title "العقاد – النظام المحاسبي (Android APK v1.1.0)" \
-              --notes "نسخة الأندرويد المحدثة v1.1.0 (AlAkkadAccounting-v1.1.0.apk) — تشمل صلاحية مدير إنتاج برنامج (المصروفات والديون فقط مع مزامنة تلقائية لحساب المدير)، والعمل المباشر بالوضع المحلي أو عبر الخادم المركزي. تصميم وتطوير: المهندس / حذيفة الحميري ، +967776604099 ، @h_iaa94"
+              --title "العقاد – النظام المحاسبي (Android APK v1.2.0)" \
+              --notes "نسخة الأندرويد الكاملة v1.2.0 — إنشاء برامج ومستخدمين وعقود وإيرادات وإقفال فترات، صلاحية مدير إنتاج برنامج (المصروفات والديون فقط مع مزامنة تلقائية لحساب المدير)، تصدير محلي PDF/Excel ونسخ احتياطي JSON. تصميم وتطوير: المهندس / حذيفة الحميري ، +967776604099 ، @h_iaa94"
           fi
 
   flutter-windows:
@@ -116,7 +116,7 @@ jobs:
             choco install innosetup -y --no-progress
           }
           & $iscc "deploy\windows\al_akkad_installer.iss"
-          Copy-Item "dist\windows-installer\setup.exe" "dist\windows-installer\AlAkkadAccounting-v1.1.0-setup.exe" -Force
+          Copy-Item "dist\windows-installer\setup.exe" "dist\windows-installer\AlAkkadAccounting-v1.2.0-setup.exe" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: al-akkad-windows-x64
@@ -126,23 +126,23 @@ jobs:
           name: al-akkad-windows-installer-exe
           path: |
             dist/windows-installer/setup.exe
-            dist/windows-installer/AlAkkadAccounting-v1.1.0-setup.exe
+            dist/windows-installer/AlAkkadAccounting-v1.2.0-setup.exe
       - name: Publish Direct Download Windows setup.exe Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Continue"
-          $TAG = "v1.1.0-windows"
+          $TAG = "v1.2.0-windows"
           $SETUP = "dist\windows-installer\setup.exe"
-          $VERSIONED = "dist\windows-installer\AlAkkadAccounting-v1.1.0-setup.exe"
+          $VERSIONED = "dist\windows-installer\AlAkkadAccounting-v1.2.0-setup.exe"
           gh release view $TAG 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $TAG $SETUP $VERSIONED --clobber
           } else {
             gh release create $TAG $SETUP $VERSIONED `
               --target "${{ github.sha }}" `
-              --title "Al Akkad Accounting v1.1.0 (Windows setup.exe)" `
-              --notes "Windows Desktop x64 Installer (setup.exe) v1.1.0 - Per-Program Production Manager role (Expenses & Debts scoped per program with real-time auto-sync to Admin). Designed by: Eng. Hudhaifa Al-Hemyari (+967776604099 | @h_iaa94)"
+              --title "Al Akkad Accounting v1.2.0 (Windows Desktop setup.exe)" `
+              --notes "Complete Windows Desktop x64 Installer (setup.exe) v1.2.0 - Full offline & server-synced CRUD (Programs, Budgets, Expenses, Debts, Team Contracts, Advances, Vouchers, Treasury, Revenues/P&L, Period Locks, Users & Per-Program Production Managers), Global Search, Local Arabic RTL Print/PDF & Excel CSV Exports, and JSON Backup/Restore. Designed by: Eng. Hudhaifa Al-Hemyari (+967776604099 | @h_iaa94)"
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/export/local_desktop_exporter.dart';
 import '../../core/network/api_client.dart';
 import '../../core/sync/offline_sync_service.dart';
 import '../../core/theme/akkad_theme.dart';
@@ -49,6 +53,8 @@ class UsersScreen extends ConsumerStatefulWidget {
 class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProviderStateMixin {
   late TabController _tabs;
   List<Map<String, dynamic>> _users = [];
+  List<Map<String, dynamic>> _roles = [];
+  List<Map<String, dynamic>> _programs = [];
   List<Map<String, dynamic>> _approvals = [];
   List<Map<String, dynamic>> _audit = [];
   bool _loading = true;
@@ -74,11 +80,15 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
         api.get('/users'),
         api.get('/approvals?status=pending'),
         api.get('/audit-logs?limit=80'),
+        api.get('/roles'),
+        api.get('/programs'),
       ]);
       setState(() {
         _users = List<Map<String, dynamic>>.from(res[0].data);
         _approvals = List<Map<String, dynamic>>.from(res[1].data);
         _audit = List<Map<String, dynamic>>.from(res[2].data);
+        _roles = List<Map<String, dynamic>>.from(res[3].data);
+        _programs = List<Map<String, dynamic>>.from(res[4].data);
         _loading = false;
       });
     } catch (_) {
@@ -86,79 +96,209 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
     }
   }
 
+  Future<void> _showCreateUserDialog() async {
+    final fullCtrl = TextEditingController();
+    final userCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final passCtrl = TextEditingController(text: r'Prod@2026!');
+    String roleCode = 'program_production_manager';
+    int? roleId = _roles.isNotEmpty
+        ? (_roles.firstWhere((r) => r['code'] == 'program_production_manager', orElse: () => _roles.first)['id'] as int?)
+        : null;
+    int? programId = _programs.isNotEmpty ? _programs.first['id'] as int : null;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final isPm = roleCode == 'program_production_manager';
+          return AlertDialog(
+            title: const Text('إنشاء مستخدم جديد / تعيين مدير إنتاج برنامج'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(controller: fullCtrl, decoration: const InputDecoration(labelText: 'الاسم الكامل *')),
+                  const SizedBox(height: 10),
+                  TextField(controller: userCtrl, decoration: const InputDecoration(labelText: 'اسم المستخدم (انجليزي) *')),
+                  const SizedBox(height: 10),
+                  TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'البريد الإلكتروني')),
+                  const SizedBox(height: 10),
+                  TextField(controller: passCtrl, decoration: const InputDecoration(labelText: 'كلمة المرور *')),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: roleCode,
+                    decoration: const InputDecoration(labelText: 'الدور والصلاحية *'),
+                    items: (_roles.isNotEmpty
+                            ? _roles
+                            : const [
+                                {'id': 4, 'code': 'program_production_manager', 'name_ar': 'مدير إنتاج برنامج (المصروفات والديون فقط)'},
+                                {'id': 3, 'code': 'financial_manager', 'name_ar': 'المدير المالي'},
+                                {'id': 5, 'code': 'auditor', 'name_ar': 'المراجع والمدقق'},
+                                {'id': 1, 'code': 'system_admin', 'name_ar': 'مدير النظام'},
+                              ])
+                        .map((r) => DropdownMenuItem(value: r['code'].toString(), child: Text(r['name_ar'].toString())))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        final match = _roles.where((r) => r['code'] == v).toList();
+                        setS(() {
+                          roleCode = v;
+                          roleId = match.isNotEmpty ? match.first['id'] as int? : null;
+                        });
+                      }
+                    },
+                  ),
+                  if (isPm && _programs.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<int>(
+                      value: programId,
+                      decoration: const InputDecoration(labelText: 'البرنامج المخصّص لمدير الإنتاج *'),
+                      items: _programs.map((p) => DropdownMenuItem(value: p['id'] as int, child: Text('${p['name']} (${p['code']})'))).toList(),
+                      onChanged: (v) => setS(() => programId = v),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'سيُقيَّد هذا الحساب ببرنامجه فقط (صفحتا المصروفات والديون) مع مزامنة فورية تلقائية لحساب المدير.',
+                      style: TextStyle(fontSize: 11.5, color: AkkadColors.royalBlue),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إنشاء الحساب')),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (ok == true && fullCtrl.text.trim().isNotEmpty && userCtrl.text.trim().isNotEmpty) {
+      try {
+        await ref.read(apiClientProvider).dio.post('/users', data: {
+          'username': userCtrl.text.trim(),
+          'full_name': fullCtrl.text.trim(),
+          'email': emailCtrl.text.trim().isNotEmpty ? emailCtrl.text.trim() : '${userCtrl.text.trim()}@alakkad.media',
+          'password': passCtrl.text,
+          'role_code': roleCode,
+          if (roleId != null) 'role_ids': [roleId],
+          if (roleCode == 'program_production_manager' && programId != null) 'program_id': programId,
+        });
+        await _load();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إنشاء حساب المستخدم وتعيين صلاحياته بنجاح.')));
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إنشاء المستخدم: $e')));
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    return Column(
-      children: [
-        TabBar(
-          controller: _tabs,
-          labelColor: AkkadColors.deepNavy,
-          indicatorColor: AkkadColors.royalBlue,
-          tabs: [
-            Tab(text: 'المستخدمون (${_users.length})'),
-            Tab(text: 'الاعتمادات المعلقة (${_approvals.length})'),
-            Tab(text: 'سجل التدقيق (${_audit.length})'),
-          ],
-        ),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : TabBarView(
-                  controller: _tabs,
-                  children: [
-                    ListView.builder(
-                      padding: const EdgeInsets.all(20),
-                      itemCount: _users.length,
-                      itemBuilder: (_, i) {
-                        final u = _users[i];
-                        final roles = List<Map<String, dynamic>>.from(u['roles'] ?? []);
-                        return Card(
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: user?.can('users.manage') == true
+          ? FloatingActionButton.extended(
+              onPressed: _showCreateUserDialog,
+              backgroundColor: AkkadColors.royalBlue,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('إنشاء مستخدم / مدير إنتاج'),
+            )
+          : null,
+      body: Column(
+        children: [
+          TabBar(
+            controller: _tabs,
+            labelColor: AkkadColors.deepNavy,
+            indicatorColor: AkkadColors.royalBlue,
+            tabs: [
+              Tab(text: 'المستخدمون (${_users.length})'),
+              Tab(text: 'الاعتمادات المعلقة (${_approvals.length})'),
+              Tab(text: 'سجل التدقيق (${_audit.length})'),
+            ],
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : TabBarView(
+                    controller: _tabs,
+                    children: [
+                      ListView.builder(
+                        padding: const EdgeInsets.all(20),
+                        itemCount: _users.length,
+                        itemBuilder: (_, i) {
+                          final u = _users[i];
+                          final roles = List<Map<String, dynamic>>.from(u['roles'] ?? []);
+                          final assignedProgs = List<Map<String, dynamic>>.from(u['assigned_programs'] ?? []);
+                          final progTag = assignedProgs.isNotEmpty
+                              ? ' • مخصص لبرنامج: ${assignedProgs.map((p) => p['name']).join('، ')}'
+                              : '';
+                          return Card(
+                            child: ListTile(
+                              leading: const CircleAvatar(backgroundColor: AkkadColors.deepNavy, child: Icon(Icons.person, color: Colors.white)),
+                              title: Text(u['full_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text('${u['username']} • ${roles.map((r) => r['name_ar']).join('، ')}$progTag'),
+                              trailing: AkkadStatusBadge(status: u['is_active'] == false ? 'cancelled' : 'active'),
+                            ),
+                          );
+                        },
+                      ),
+                      ListView.builder(
+                        padding: const EdgeInsets.all(20),
+                        itemCount: _approvals.length,
+                        itemBuilder: (_, i) {
+                          final r = _approvals[i];
+                          return Card(
+                            child: ListTile(
+                              title: Text(r['title'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text('${r['program_name']} • ${r['summary']}'),
+                              trailing: user?.can('approvals.decide') == true
+                                  ? Wrap(
+                                      spacing: 6,
+                                      children: [
+                                        ElevatedButton(
+                                          onPressed: () async {
+                                            await ref.read(apiClientProvider).dio.post('/approvals/${r['id']}/approve', data: {});
+                                            await _load();
+                                          },
+                                          child: const Text('اعتماد'),
+                                        ),
+                                        OutlinedButton(
+                                          onPressed: () async {
+                                            await ref.read(apiClientProvider).dio.post('/approvals/${r['id']}/reject', data: {'notes': 'مرفوض من الإدارة'});
+                                            await _load();
+                                          },
+                                          child: const Text('رفض'),
+                                        ),
+                                      ],
+                                    )
+                                  : null,
+                            ),
+                          );
+                        },
+                      ),
+                      ListView.builder(
+                        padding: const EdgeInsets.all(20),
+                        itemCount: _audit.length,
+                        itemBuilder: (_, i) => Card(
                           child: ListTile(
-                            leading: const CircleAvatar(backgroundColor: AkkadColors.deepNavy, child: Icon(Icons.person, color: Colors.white)),
-                            title: Text(u['full_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text('${u['username']} • ${roles.map((r) => r['name_ar']).join('، ')}'),
-                            trailing: AkkadStatusBadge(status: u['is_active'] == true ? 'active' : 'cancelled'),
+                            title: Text('${_audit[i]['actor_username']} • ${_audit[i]['action']}'),
+                            subtitle: Text(_audit[i]['summary'].toString()),
                           ),
-                        );
-                      },
-                    ),
-                    ListView.builder(
-                      padding: const EdgeInsets.all(20),
-                      itemCount: _approvals.length,
-                      itemBuilder: (_, i) {
-                        final r = _approvals[i];
-                        return Card(
-                          child: ListTile(
-                            title: Text(r['title'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text('${r['program_name']} • ${r['summary']}'),
-                            trailing: user?.can('approvals.decide') == true
-                                ? ElevatedButton(
-                                    onPressed: () async {
-                                      await ref.read(apiClientProvider).dio.post('/approvals/${r['id']}/approve', data: {});
-                                      await _load();
-                                    },
-                                    child: const Text('اعتماد'),
-                                  )
-                                : null,
-                          ),
-                        );
-                      },
-                    ),
-                    ListView.builder(
-                      padding: const EdgeInsets.all(20),
-                      itemCount: _audit.length,
-                      itemBuilder: (_, i) => Card(
-                        child: ListTile(
-                          title: Text('${_audit[i]['actor_username']} • ${_audit[i]['action']}'),
-                          subtitle: Text(_audit[i]['summary'].toString()),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-        ),
-      ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -473,14 +613,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Column(
               children: [
                 ListTile(
-                  title: const Text('النسخ الاحتياطي الشامل (DB + المرفقات)', style: TextStyle(fontWeight: FontWeight.w800)),
-                  trailing: ElevatedButton.icon(
-                    onPressed: () async {
-                      await ref.read(apiClientProvider).dio.post('/backups', data: {'notes': 'نسخة يدوية من تطبيق Flutter'});
-                      await _load();
-                    },
-                    icon: const Icon(Icons.backup_rounded, size: 16),
-                    label: const Text('نسخة جديدة'),
+                  title: const Text('النسخ الاحتياطي الشامل والاستعادة (JSON / DB)', style: TextStyle(fontWeight: FontWeight.w800)),
+                  trailing: Wrap(
+                    spacing: 8,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () async {
+                          final api = ref.read(apiClientProvider);
+                          await api.dio.post('/backups', data: {'notes': 'نسخة يدوية من سطح المكتب'});
+                          if (api.localMode) {
+                            final exp = await api.dio.get('/backups/export');
+                            final path = await LocalDesktopExporter.exportJsonFile(
+                              filenamePrefix: 'akkad_full_backup',
+                              data: Map<String, dynamic>.from(exp.data as Map),
+                              openFolder: true,
+                            );
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم حفظ النسخة الاحتياطية على جهازك: $path')));
+                            }
+                          }
+                          await _load();
+                        },
+                        icon: const Icon(Icons.backup_rounded, size: 16),
+                        label: const Text('تصدير نسخة جديدة'),
+                      ),
+                      if (ref.read(apiClientProvider).localMode)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['json']);
+                            if (picked != null && picked.files.single.path != null) {
+                              final raw = await File(picked.files.single.path!).readAsString();
+                              final parsed = jsonDecode(raw) as Map<String, dynamic>;
+                              await ref.read(apiClientProvider).dio.post('/backups/import', data: parsed);
+                              await _load();
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت استعادة النسخة الاحتياطية بنجاح!')));
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.restore_rounded, size: 16),
+                          label: const Text('استعادة من ملف'),
+                        ),
+                    ],
                   ),
                 ),
                 ..._backups.map((b) => ListTile(
@@ -500,7 +674,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 Text('حول النظام والمصمم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AkkadColors.deepNavy)),
                 SizedBox(height: 8),
-                Text('نظام العقاد المحاسبي الاحترافي — الإصدار 1.1.0', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text('نظام العقاد المحاسبي الاحترافي — الإصدار 1.2.0', style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 4),
                 Text('تصميم وتطوير: المهندس / حذيفة الحميري', style: TextStyle(fontWeight: FontWeight.w700, color: AkkadColors.royalBlue)),
                 SizedBox(height: 2),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/export/local_desktop_exporter.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
@@ -34,11 +35,36 @@ class _VouchersScreenState extends ConsumerState<VouchersScreen> {
     }
   }
 
-  Future<void> _openPdf(int voucherId) async {
+  Future<void> _openPdf(Map<String, dynamic> v) async {
     final api = ref.read(apiClientProvider);
-    final token = await api.readAccessToken();
-    final uri = Uri.parse('${api.baseUrl}/vouchers/$voucherId/pdf?token=$token');
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!api.localMode) {
+      final token = await api.readAccessToken();
+      final uri = Uri.parse('${api.baseUrl}/vouchers/${v['id']}/pdf?token=$token');
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
+    final path = await LocalDesktopExporter.exportPrintableHtml(
+      filenamePrefix: 'voucher_${v['voucher_number']}',
+      titleAr: 'سند صرف رسمي — ${v['voucher_number']}',
+      subtitleAr: 'مستند صرف معتمد وموقّع رقمياً',
+      summaryCards: [
+        {'label': 'رقم السند', 'value': v['voucher_number'].toString()},
+        {'label': 'المبلغ المصروف', 'value': formatMoney(v['amount'], currency: v['currency_code']?.toString() ?? 'SAR')},
+        {'label': 'تاريخ الإصدار', 'value': v['issue_date'].toString()},
+        {'label': 'التوقيع الرقمي (QR)', 'value': v['verification_signature']?.toString() ?? 'AKD-VERIFIED'},
+      ],
+      headers: ['البيان', 'القيمة'],
+      rows: [
+        ['البرنامج الإنتاجي', v['program_name'] ?? '—'],
+        ['المستفيد / المستلم', v['beneficiary_name'] ?? '—'],
+        ['وسيلة الدفع', v['payment_method'] ?? '—'],
+        ['الحالة', v['status'] ?? 'issued'],
+      ],
+      footerNote: 'يمكن التحقق من أصالة هذا السند عبر رمز التوقيع الرقمي المطبوع أعلاه.',
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم فتح السند الرسمي للطباعة: $path')));
+    }
   }
 
   Future<void> _verifyQr(Map<String, dynamic> v) async {
@@ -120,7 +146,7 @@ class _VouchersScreenState extends ConsumerState<VouchersScreen> {
                   IconButton(
                     icon: const Icon(Icons.picture_as_pdf_rounded, color: AkkadColors.deepNavy),
                     tooltip: 'طباعة سند الصرف PDF',
-                    onPressed: () => _openPdf(v['id'] as int),
+                    onPressed: () => _openPdf(v),
                   ),
                 ],
               ),

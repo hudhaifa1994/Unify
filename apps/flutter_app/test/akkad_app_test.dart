@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:al_akkad_accounting/core/auth/auth_provider.dart';
+import 'package:al_akkad_accounting/core/export/local_desktop_exporter.dart';
 import 'package:al_akkad_accounting/core/network/local_standalone_engine.dart';
 import 'package:al_akkad_accounting/core/sync/offline_sync_service.dart';
 import 'package:al_akkad_accounting/core/theme/akkad_theme.dart';
@@ -164,5 +166,123 @@ void main() {
 
     final notifs = await engine.handleRequest(RequestOptions(path: '/notifications', method: 'GET'));
     expect((notifs.data['items'] as List).any((n) => n['category'] == 'program_sync'), isTrue);
+  });
+
+  test('Complete Desktop v1.2.0 workflow: Create Program, Scoped PM User, Contract, Transfers, Revenue, Search & Offline Export', () async {
+    SharedPreferences.setMockInitialValues({});
+    final engine = LocalStandaloneEngine();
+    await engine.handleRequest(
+      RequestOptions(path: '/auth/login', method: 'POST', data: {'username': 'admin', 'password': r'Admin@2026!'}),
+    );
+
+    // 1. Create a new program on Desktop
+    final newProg = await engine.handleRequest(
+      RequestOptions(
+        path: '/programs',
+        method: 'POST',
+        data: {'name': 'برنامج وثائقي جديد', 'code': 'AKD-DOC-99', 'episodes_count': 12, 'currency_code': 'SAR'},
+      ),
+    );
+    expect(newProg.statusCode, 201);
+    final newPid = newProg.data['id'] as int;
+
+    // 2. Budget transfer via /budgets/program/{id}/transfer
+    final bud = await engine.handleRequest(RequestOptions(path: '/budgets/program/$newPid', method: 'GET'));
+    final items = List<Map<String, dynamic>>.from(bud.data['items'] as List);
+    final xfer = await engine.handleRequest(
+      RequestOptions(
+        path: '/budgets/program/$newPid/transfer',
+        method: 'POST',
+        data: {'from_item_id': items[0]['budget_item_id'], 'to_item_id': items[1]['budget_item_id'], 'amount': '5000', 'reason': 'تعزيز معدات'},
+      ),
+    );
+    expect(xfer.statusCode, 201);
+
+    // 3. Create a new Program Production Manager scoped strictly to the new program
+    final createdUser = await engine.handleRequest(
+      RequestOptions(
+        path: '/users',
+        method: 'POST',
+        data: {
+          'username': 'pm_doc99',
+          'full_name': 'مدير إنتاج الوثائقي',
+          'password': r'Prod@2026!',
+          'role_code': 'program_production_manager',
+          'program_id': newPid,
+        },
+      ),
+    );
+    expect(createdUser.statusCode, 201);
+    expect(createdUser.data['is_program_scoped'], isTrue);
+    expect(createdUser.data['assigned_program_ids'], [newPid]);
+
+    // 4. Create Team Contract, Revenue, Period Lock & Treasury Transfer
+    final members = (await engine.handleRequest(RequestOptions(path: '/team/members', method: 'GET'))).data as List;
+    final assign = await engine.handleRequest(
+      RequestOptions(
+        path: '/team/assignments',
+        method: 'POST',
+        data: {'program_id': newPid, 'team_member_id': members.first['id'], 'contract_type': 'fixed', 'unit_rate': '9000', 'quantity': '1'},
+      ),
+    );
+    expect(assign.statusCode, 201);
+
+    final rev = await engine.handleRequest(
+      RequestOptions(
+        path: '/revenues',
+        method: 'POST',
+        data: {'program_id': newPid, 'client_name': 'قناة البث', 'amount': '75000', 'collected_immediately': true},
+      ),
+    );
+    expect(rev.statusCode, 201);
+
+    final lock = await engine.handleRequest(
+      RequestOptions(
+        path: '/governance/period-locks',
+        method: 'POST',
+        data: {'period_name': 'الربع الأول 2026', 'start_date': '2026-01-01', 'end_date': '2026-03-31'},
+      ),
+    );
+    expect(lock.statusCode, 201);
+
+    final trXfer = await engine.handleRequest(
+      RequestOptions(path: '/treasury/transfer', method: 'POST', data: {'from_account_id': 2, 'to_account_id': 1, 'amount': '5000'}),
+    );
+    expect(trXfer.statusCode, 201);
+
+    // 5. Unified Global Search & Backup Export
+    final search = await engine.handleRequest(RequestOptions(path: '/search', method: 'GET', queryParameters: {'q': 'وثائقي'}));
+    expect((search.data['programs'] as List).length, 1);
+
+    final backup = await engine.handleRequest(RequestOptions(path: '/backups/export', method: 'GET'));
+    expect(backup.data['programs'], isNotEmpty);
+
+    // 6. Native Local Desktop Exporter (UTF-8 BOM CSV + Official Arabic RTL HTML Print)
+    final csvPath = await LocalDesktopExporter.exportCsv(
+      filenamePrefix: 'test_report',
+      headers: ['البرنامج', 'المبلغ'],
+      rows: [
+        ['برنامج وثائقي جديد', '115000.00']
+      ],
+      openAfterSave: false,
+    );
+    expect(await File(csvPath).exists(), isTrue);
+
+    final htmlPath = await LocalDesktopExporter.exportPrintableHtml(
+      filenamePrefix: 'test_voucher',
+      titleAr: 'سند صرف تجريبي',
+      subtitleAr: 'اختبار الطباعة',
+      summaryCards: const [
+        {'label': 'المبلغ', 'value': '1,500.00 SAR'}
+      ],
+      headers: const ['البيان', 'القيمة'],
+      rows: const [
+        ['المستفيد', 'شركة العقاد']
+      ],
+      openAfterSave: false,
+    );
+    final htmlContent = await File(htmlPath).readAsString();
+    expect(htmlContent.contains('المهندس / حذيفة الحميري'), isTrue);
+    expect(htmlContent.contains('+967776604099'), isTrue);
   });
 }

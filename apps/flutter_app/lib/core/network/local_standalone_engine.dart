@@ -876,6 +876,51 @@ class LocalStandaloneEngine {
           .toList();
       return ok(list);
     }
+    if (method == 'POST' && path == '/programs') {
+      final id = _nextId();
+      final code = (body['code']?.toString().trim().isNotEmpty == true)
+          ? body['code'].toString().trim()
+          : 'AKD-2026-${id.toString().padLeft(2, '0')}';
+      final rawItems = body['items'] is List ? List<Map<String, dynamic>>.from(body['items'] as List) : <Map<String, dynamic>>[];
+      final items = rawItems.isNotEmpty
+          ? rawItems
+              .map((it) => {
+                    'budget_item_id': _nextId(),
+                    'category_code': it['category_code'] ?? 'general',
+                    'name_ar': it['name_ar'] ?? 'بند ميزانية',
+                    'approved_amount': _fmt(_num(it['approved_amount'])),
+                  })
+              .toList()
+          : [
+              {'budget_item_id': _nextId(), 'category_code': 'wages', 'name_ar': 'أجور ومستحقات فريق العمل', 'approved_amount': _fmt(_num(body['wages_budget'] ?? 50000))},
+              {'budget_item_id': _nextId(), 'category_code': 'equipment', 'name_ar': 'تأجير معدات التصوير والإضاءة', 'approved_amount': _fmt(_num(body['equipment_budget'] ?? 30000))},
+              {'budget_item_id': _nextId(), 'category_code': 'transport', 'name_ar': 'التنقلات والسفر والمواقع', 'approved_amount': _fmt(_num(body['transport_budget'] ?? 20000))},
+              {'budget_item_id': _nextId(), 'category_code': 'post', 'name_ar': 'المونتاج والجرافيكس والصوت', 'approved_amount': _fmt(_num(body['post_budget'] ?? 15000))},
+            ];
+      final prog = {
+        'id': id,
+        'code': code,
+        'name': body['name'] ?? 'برنامج جديد',
+        'channel': body['channel'] ?? 'قناة العقاد',
+        'episodes_count': int.tryParse(body['episodes_count']?.toString() ?? '15') ?? 15,
+        'currency_code': body['currency_code'] ?? 'SAR',
+        'status': body['status'] ?? 'in_progress',
+        'budget_status': 'approved',
+        'manager_name': body['manager_name'] ?? _currentUser()['full_name'],
+        'start_date': body['start_date'] ?? _today(),
+        'description': body['description'] ?? '',
+        'items': items,
+      };
+      (_db['programs'] as List).add(prog);
+      (_db['audit_logs'] as List).insert(0, {
+        'id': _nextId(),
+        'actor_username': _currentUser()['username'],
+        'action': 'program.create',
+        'summary': 'إنشاء البرنامج الجديد: ${prog['name']} (${prog['code']})',
+      });
+      await _persist();
+      return ok({...prog, 'financials': _computeProgramFinancials(prog)}, 201);
+    }
     final progEpMatch = RegExp(r'^/programs/(\d+)/episode-costing$').firstMatch(path);
     if (method == 'GET' && progEpMatch != null) {
       final pid = int.parse(progEpMatch.group(1)!);
@@ -919,9 +964,9 @@ class LocalStandaloneEngine {
       await _persist();
       return ok({'updated': true});
     }
-    if (method == 'POST' && path == '/budgets/transfers') {
-      final fromId = body['from_budget_item_id'];
-      final toId = body['to_budget_item_id'];
+    if (method == 'POST' && (path == '/budgets/transfers' || RegExp(r'^/budgets/program/(\d+)/transfer$').hasMatch(path))) {
+      final fromId = body['from_budget_item_id'] ?? body['from_item_id'];
+      final toId = body['to_budget_item_id'] ?? body['to_item_id'];
       final amt = _num(body['amount']);
       for (final p in List<Map<String, dynamic>>.from(_db['programs'] as List)) {
         for (final it in List<Map<String, dynamic>>.from(p['items'] as List)) {
@@ -929,6 +974,12 @@ class LocalStandaloneEngine {
           if (it['budget_item_id'] == toId) it['approved_amount'] = _fmt(_num(it['approved_amount']) + amt);
         }
       }
+      (_db['audit_logs'] as List).insert(0, {
+        'id': _nextId(),
+        'actor_username': _currentUser()['username'],
+        'action': 'budget.transfer',
+        'summary': 'مناقلة ميزانية بمبلغ ${_fmt(amt)} — ${body['reason'] ?? ''}',
+      });
       await _persist();
       return ok({'status': 'transferred'}, 201);
     }
@@ -1128,6 +1179,47 @@ class LocalStandaloneEngine {
       await _persist();
       return ok(m, 201);
     }
+    if (method == 'POST' && path == '/team/assignments') {
+      final id = _nextId();
+      final pid = body['program_id'] as int;
+      final mid = body['team_member_id'] as int;
+      final rid = body['job_role_id'] as int?;
+      final prog = List<Map<String, dynamic>>.from(_db['programs'] as List).firstWhere((p) => p['id'] == pid);
+      final member = List<Map<String, dynamic>>.from(_db['team_members'] as List).firstWhere((m) => m['id'] == mid);
+      final roles = List<Map<String, dynamic>>.from(_db['job_roles'] as List);
+      final role = roles.firstWhere((r) => r['id'] == rid, orElse: () => roles.first);
+      final wagesItem = List<Map<String, dynamic>>.from(prog['items'] as List).first;
+      final qty = _num(body['quantity'] ?? 1);
+      final rate = _num(body['unit_rate'] ?? 0);
+      final net = qty * rate;
+      final ent = {
+        'id': id,
+        'assignment_id': id,
+        'code': 'AKD-ENT-2026-${id.toString().padLeft(4, '0')}',
+        'program_id': pid,
+        'program_name': prog['name'],
+        'budget_item_id': wagesItem['budget_item_id'],
+        'team_member_id': mid,
+        'team_member_name': member['full_name'],
+        'job_role_name': role['name_ar'],
+        'contract_type': body['contract_type'] ?? 'fixed',
+        'currency_code': body['currency_code'] ?? prog['currency_code'],
+        'net_amount': _fmt(net),
+        'paid_amount': '0.00',
+        'remaining_amount': _fmt(net),
+        'status': 'approved',
+        'due_date': body['due_date'] ?? _today(),
+      };
+      (_db['entitlements'] as List).add(ent);
+      (_db['audit_logs'] as List).insert(0, {
+        'id': _nextId(),
+        'actor_username': _currentUser()['username'],
+        'action': 'team.assign',
+        'summary': 'تعيين ${member['full_name']} (${role['name_ar']}) على برنامج ${prog['name']} بمستحق ${_fmt(net)}',
+      });
+      await _persist();
+      return ok(ent, 201);
+    }
     final teamProgMatch = RegExp(r'^/team/program/(\d+)$').firstMatch(path);
     if (method == 'GET' && teamProgMatch != null) {
       final pid = int.parse(teamProgMatch.group(1)!);
@@ -1249,7 +1341,7 @@ class LocalStandaloneEngine {
       final totalLiq = accs.fold(0.0, (s, a) => s + _num(a['current_balance']));
       return ok({'accounts': accs, 'summary': {'base_currency': 'SAR', 'total_liquidity': _fmt(totalLiq)}});
     }
-    if (method == 'POST' && path == '/treasury/transfers') {
+    if (method == 'POST' && (path == '/treasury/transfers' || path == '/treasury/transfer')) {
       final fromId = body['from_account_id'];
       final toId = body['to_account_id'];
       final amt = _num(body['amount']);
@@ -1262,6 +1354,43 @@ class LocalStandaloneEngine {
       to['total_inflow'] = _fmt(_num(to['total_inflow']) + amt);
       await _persist();
       return ok({'transferred': true}, 201);
+    }
+    if (method == 'POST' && path == '/revenues') {
+      final id = _nextId();
+      final pid = body['program_id'] as int;
+      final amt = _num(body['amount']);
+      final received = body['collected_immediately'] == true ? amt : 0.0;
+      final rev = {
+        'id': id,
+        'program_id': pid,
+        'client_name': body['client_name'] ?? 'جهة بث',
+        'revenue_type': body['revenue_type'] ?? 'sponsorship',
+        'contracted': _fmt(amt),
+        'received': _fmt(received),
+        'status': received > 0 ? 'received' : 'contracted',
+      };
+      (_db['revenues'] as List).add(rev);
+      if (received > 0) {
+        final accs = List<Map<String, dynamic>>.from(_db['treasury_accounts'] as List);
+        final bank = accs.firstWhere((a) => a['account_type'] == 'bank', orElse: () => accs.first);
+        bank['total_inflow'] = _fmt(_num(bank['total_inflow']) + received);
+        bank['current_balance'] = _fmt(_num(bank['current_balance']) + received);
+      }
+      await _persist();
+      return ok(rev, 201);
+    }
+    if (method == 'POST' && path == '/governance/period-locks') {
+      final id = _nextId();
+      final lock = {
+        'id': id,
+        'period_name': body['period_name'] ?? 'فترة مالية مقفلة',
+        'start_date': body['start_date'] ?? _today(),
+        'end_date': body['end_date'] ?? _today(),
+        'is_locked': true,
+      };
+      (_db['period_locks'] as List).insert(0, lock);
+      await _persist();
+      return ok(lock, 201);
     }
     if (method == 'GET' && path == '/vendors') {
       final exps = List<Map<String, dynamic>>.from(_db['expenses'] as List);
@@ -1313,23 +1442,133 @@ class LocalStandaloneEngine {
     if (method == 'GET' && path == '/governance/approval-rules') return ok(_db['approval_rules']);
     if (method == 'GET' && path == '/gl/trial-balance') return ok(_computeTrialBalance());
 
-    // --- Reports, Attachments, Operations, Settings ---
+    // --- Reports, Search, Users, Roles, Backups ---
     if (method == 'GET' && path == '/reports/catalog') {
       return ok([
         {'key': 'executive_summary', 'title_ar': 'التقرير التنفيذي المالي الشامل'},
         {'key': 'programs_budgets', 'title_ar': 'تقرير البرامج والميزانيات مقابل المصروف الفعلي'},
+        {'key': 'expenses_ledger', 'title_ar': 'تقرير سجل المصروفات التفصيلي'},
+        {'key': 'program_debts', 'title_ar': 'تقرير الديون والالتزامات القائمة على البرامج'},
         {'key': 'team_entitlements', 'title_ar': 'تقرير مستحقات ومدفوعات فريق العمل'},
         {'key': 'advances_settlements', 'title_ar': 'تقرير السلف والتسويات القائمة'},
+        {'key': 'trial_balance', 'title_ar': 'تقرير ميزان المراجعة والأستاذ العام (GL)'},
       ]);
     }
+    if (method == 'GET' && path == '/search') {
+      final q = (query['q'] ?? '').trim().toLowerCase();
+      final allowed = _allowedProgramIds();
+      bool match(dynamic v) => v != null && v.toString().toLowerCase().contains(q);
+      final progs = List<Map<String, dynamic>>.from(_db['programs'] as List)
+          .where((p) => (allowed == null || allowed.contains(p['id'])) && (match(p['name']) || match(p['code'])))
+          .toList();
+      final exps = List<Map<String, dynamic>>.from(_db['expenses'] as List)
+          .where((e) => (allowed == null || allowed.contains(e['program_id'])) && (match(e['receiver_name']) || match(e['description']) || match(e['program_name'])))
+          .toList();
+      final debts = List<Map<String, dynamic>>.from((_db['program_debts'] as List?) ?? const [])
+          .where((d) => (allowed == null || allowed.contains(d['program_id'])) && (match(d['creditor_name']) || match(d['description']) || match(d['code'])))
+          .toList();
+      final members = List<Map<String, dynamic>>.from(_db['team_members'] as List)
+          .where((m) => match(m['full_name']) || match(m['internal_code']))
+          .toList();
+      final vouchers = List<Map<String, dynamic>>.from(_db['vouchers'] as List)
+          .where((v) => match(v['voucher_number']) || match(v['beneficiary_name']))
+          .toList();
+      return ok({
+        'query': query['q'] ?? '',
+        'programs': progs,
+        'expenses': exps,
+        'debts': debts,
+        'team_members': members,
+        'vouchers': vouchers,
+      });
+    }
     if (method == 'GET' && path == '/attachments') return ok([]);
+    if (method == 'GET' && path == '/roles') {
+      return ok([
+        {'id': 1, 'code': 'system_admin', 'name_ar': 'مدير النظام'},
+        {'id': 2, 'code': 'general_manager', 'name_ar': 'المدير العام'},
+        {'id': 3, 'code': 'financial_manager', 'name_ar': 'المدير المالي'},
+        {'id': 4, 'code': 'program_production_manager', 'name_ar': 'مدير إنتاج برنامج (المصروفات والديون فقط)'},
+        {'id': 5, 'code': 'auditor', 'name_ar': 'المراجع والمدقق'},
+      ]);
+    }
     if (method == 'GET' && path == '/users') {
-      return ok(List<Map<String, dynamic>>.from(_db['users'] as List).map(_publicUser).toList());
+      return ok(List<Map<String, dynamic>>.from(_db['users'] as List).map((u) => {..._publicUser(u), 'is_active': true}).toList());
+    }
+    if (method == 'POST' && path == '/users') {
+      final uname = (body['username'] ?? '').toString().trim();
+      final existing = List<Map<String, dynamic>>.from(_db['users'] as List)
+          .any((u) => u['username'].toString().toLowerCase() == uname.toLowerCase());
+      if (uname.isEmpty || existing) return err(400, 'اسم المستخدم مستخدم مسبقاً أو غير صالح.');
+      final id = _nextId();
+      final roleCode = body['role_code']?.toString() ?? 'program_production_manager';
+      final pid = body['program_id'] != null ? int.tryParse(body['program_id'].toString()) : null;
+      final isPm = roleCode == 'program_production_manager';
+      final isAdmin = roleCode == 'system_admin';
+      final roleNameMap = {
+        'system_admin': 'مدير النظام',
+        'general_manager': 'المدير العام',
+        'financial_manager': 'المدير المالي',
+        'program_production_manager': 'مدير إنتاج برنامج',
+        'auditor': 'المراجع والمدقق',
+      };
+      final perms = isAdmin
+          ? ['*']
+          : isPm
+              ? ['programs.view', 'budgets.view', 'expenses.view', 'expenses.create', 'debts.view', 'debts.create', 'notifications.view']
+              : [
+                  'dashboard.view', 'programs.view', 'budgets.view', 'expenses.view', 'expenses.create',
+                  'debts.view', 'debts.create', 'debts.pay', 'team.view', 'advances.view', 'vouchers.view',
+                  'treasury.view', 'vendors.view', 'revenues.view', 'reports.view', 'notifications.view', 'settings.view',
+                ];
+      final newUser = {
+        'id': id,
+        'username': uname,
+        'password': body['password']?.toString() ?? r'Prod@2026!',
+        'email': body['email']?.toString() ?? '$uname@alakkad.media',
+        'full_name': body['full_name']?.toString() ?? uname,
+        'is_superuser': isAdmin,
+        'totp_enabled': false,
+        'totp_secret': null,
+        if (pid != null) 'assigned_program_ids': [pid],
+        'roles': [
+          {'code': roleCode, 'name_ar': roleNameMap[roleCode] ?? roleCode, if (pid != null) 'program_id': pid}
+        ],
+        'permissions': perms,
+      };
+      (_db['users'] as List).add(newUser);
+      (_db['audit_logs'] as List).insert(0, {
+        'id': _nextId(),
+        'actor_username': _currentUser()['username'],
+        'action': 'user.create',
+        'summary': 'إنشاء مستخدم جديد: ${newUser['full_name']} (${roleNameMap[roleCode] ?? roleCode})',
+      });
+      await _persist();
+      return ok({..._publicUser(newUser), 'is_active': true}, 201);
     }
     if (method == 'GET' && path == '/approvals') return ok([]);
     if (method == 'GET' && path == '/audit-logs') return ok(_db['audit_logs']);
-    if (method == 'GET' && path == '/notifications') return ok({'unread_count': 1, 'items': _db['notifications']});
-    if (method == 'POST' && path.startsWith('/notifications/')) return ok({'ok': true});
+    if (method == 'GET' && path == '/notifications') {
+      final list = List<Map<String, dynamic>>.from(_db['notifications'] as List);
+      final unread = list.where((n) => n['is_read'] != true).length;
+      return ok({'unread_count': unread, 'items': list});
+    }
+    if (method == 'POST' && path == '/notifications/read-all') {
+      for (final n in List<Map<String, dynamic>>.from(_db['notifications'] as List)) {
+        n['is_read'] = true;
+      }
+      await _persist();
+      return ok({'ok': true});
+    }
+    final notifReadMatch = RegExp(r'^/notifications/(\d+)/read$').firstMatch(path);
+    if (method == 'POST' && notifReadMatch != null) {
+      final nid = int.parse(notifReadMatch.group(1)!);
+      for (final n in List<Map<String, dynamic>>.from(_db['notifications'] as List)) {
+        if (n['id'] == nid) n['is_read'] = true;
+      }
+      await _persist();
+      return ok({'ok': true});
+    }
     if (method == 'GET' && path == '/settings') {
       return ok({
         'currencies': [
@@ -1339,10 +1578,21 @@ class LocalStandaloneEngine {
         ],
       });
     }
+    if (method == 'GET' && path == '/backups/export') {
+      return ok(Map<String, dynamic>.from(jsonDecode(jsonEncode(_db)) as Map));
+    }
+    if (method == 'POST' && path == '/backups/import') {
+      if (body['users'] is List && body['programs'] is List) {
+        _db = Map<String, dynamic>.from(jsonDecode(jsonEncode(body)) as Map);
+        await _persist();
+        return ok({'restored': true});
+      }
+      return err(400, 'ملف النسخة الاحتياطية غير صالح.');
+    }
     if (method == 'GET' && path == '/backups') return ok(_db['backups']);
     if (method == 'POST' && path == '/backups') {
       final id = _nextId();
-      final b = {'id': id, 'filename': 'akkad_local_backup_${_today()}_$id.json', 'backup_type': 'local_snapshot', 'size_bytes': 22480};
+      final b = {'id': id, 'filename': 'akkad_local_backup_${_today()}_$id.json', 'backup_type': 'local_snapshot', 'size_bytes': jsonEncode(_db).length};
       (_db['backups'] as List).insert(0, b);
       await _persist();
       return ok(b, 201);

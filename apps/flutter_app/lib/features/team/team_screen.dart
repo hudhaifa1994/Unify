@@ -18,6 +18,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> with SingleTickerProvid
   List<Map<String, dynamic>> _entitlements = [];
   List<Map<String, dynamic>> _members = [];
   List<Map<String, dynamic>> _roles = [];
+  List<Map<String, dynamic>> _programs = [];
   bool _loading = true;
 
   @override
@@ -41,15 +42,113 @@ class _TeamScreenState extends ConsumerState<TeamScreen> with SingleTickerProvid
         api.get('/team/entitlements'),
         api.get('/team/members'),
         api.get('/team/job-roles'),
+        api.get('/programs'),
       ]);
       setState(() {
         _entitlements = List<Map<String, dynamic>>.from(res[0].data);
         _members = List<Map<String, dynamic>>.from(res[1].data);
         _roles = List<Map<String, dynamic>>.from(res[2].data);
+        _programs = List<Map<String, dynamic>>.from(res[3].data);
         _loading = false;
       });
     } catch (_) {
       setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _showAssignContractDialog() async {
+    if (_programs.isEmpty || _members.isEmpty) return;
+    int pid = _programs.first['id'] as int;
+    int mid = _members.first['id'] as int;
+    int? rid = _roles.isNotEmpty ? _roles.first['id'] as int : null;
+    String contractType = 'fixed';
+    String currency = _programs.first['currency_code']?.toString() ?? 'SAR';
+    final rateCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('تعيين عضو على برنامج وإنشاء عقد ومستحق'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  value: pid,
+                  decoration: const InputDecoration(labelText: 'البرنامج *'),
+                  items: _programs.map((p) => DropdownMenuItem(value: p['id'] as int, child: Text(p['name'].toString()))).toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      final p = _programs.firstWhere((e) => e['id'] == v);
+                      setS(() {
+                        pid = v;
+                        currency = p['currency_code']?.toString() ?? 'SAR';
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int>(
+                  value: mid,
+                  decoration: const InputDecoration(labelText: 'عضو الفريق *'),
+                  items: _members.map((m) => DropdownMenuItem(value: m['id'] as int, child: Text(m['full_name'].toString()))).toList(),
+                  onChanged: (v) => setS(() => mid = v!),
+                ),
+                const SizedBox(height: 10),
+                if (_roles.isNotEmpty)
+                  DropdownButtonFormField<int>(
+                    value: rid,
+                    decoration: const InputDecoration(labelText: 'الدور الوظيفي *'),
+                    items: _roles.map((r) => DropdownMenuItem(value: r['id'] as int, child: Text(r['name_ar'].toString()))).toList(),
+                    onChanged: (v) => setS(() => rid = v),
+                  ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: contractType,
+                  decoration: const InputDecoration(labelText: 'نوع التعاقد'),
+                  items: const [
+                    DropdownMenuItem(value: 'fixed', child: Text('مبلغ مقطوع (ثابت)')),
+                    DropdownMenuItem(value: 'per_episode', child: Text('بالحلقة')),
+                    DropdownMenuItem(value: 'daily', child: Text('باليومية')),
+                    DropdownMenuItem(value: 'monthly', child: Text('شهري')),
+                  ],
+                  onChanged: (v) => setS(() => contractType = v ?? 'fixed'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'الأجر / الفئة ($currency) *'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية / العدد'))),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اعتماد العقد والمستحق')),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && rateCtrl.text.trim().isNotEmpty) {
+      await ref.read(apiClientProvider).dio.post('/team/assignments', data: {
+        'program_id': pid,
+        'team_member_id': mid,
+        'job_role_id': rid,
+        'contract_type': contractType,
+        'currency_code': currency,
+        'unit_rate': rateCtrl.text.trim(),
+        'quantity': qtyCtrl.text.trim().isNotEmpty ? qtyCtrl.text.trim() : '1',
+      });
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تسجيل العقد والمستحق وربطه بالبرنامج بنجاح.')));
+      }
     }
   }
 
@@ -138,12 +237,26 @@ class _TeamScreenState extends ConsumerState<TeamScreen> with SingleTickerProvid
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: user?.can('team.manage') == true
-          ? FloatingActionButton.extended(
-              onPressed: _showAddMemberDialog,
-              backgroundColor: AkkadColors.royalBlue,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.person_add_rounded),
-              label: const Text('إضافة عضو'),
+          ? Wrap(
+              spacing: 10,
+              children: [
+                FloatingActionButton.extended(
+                  heroTag: 'assign_contract_fab',
+                  onPressed: _showAssignContractDialog,
+                  backgroundColor: AkkadColors.deepNavy,
+                  foregroundColor: AkkadColors.gold,
+                  icon: const Icon(Icons.assignment_ind_rounded),
+                  label: const Text('عقد ومستحق'),
+                ),
+                FloatingActionButton.extended(
+                  heroTag: 'add_member_fab',
+                  onPressed: _showAddMemberDialog,
+                  backgroundColor: AkkadColors.royalBlue,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.person_add_rounded),
+                  label: const Text('إضافة عضو'),
+                ),
+              ],
             )
           : null,
       body: Column(

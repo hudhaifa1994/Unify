@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/network/api_client.dart';
 import '../../core/sync/offline_sync_service.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
@@ -71,6 +72,57 @@ class DesktopShell extends ConsumerStatefulWidget {
 
 class _DesktopShellState extends ConsumerState<DesktopShell> {
   int _index = 0;
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runGlobalSearch() async {
+    final q = _searchCtrl.text.trim();
+    if (q.isEmpty) return;
+    try {
+      final resp = await ref.read(apiClientProvider).dio.get('/search', queryParameters: {'q': q});
+      final data = Map<String, dynamic>.from(resp.data as Map);
+      if (!mounted) return;
+      final progs = List<Map<String, dynamic>>.from(data['programs'] ?? const []);
+      final exps = List<Map<String, dynamic>>.from(data['expenses'] ?? const []);
+      final debts = List<Map<String, dynamic>>.from(data['debts'] ?? const []);
+      final members = List<Map<String, dynamic>>.from(data['team_members'] ?? const []);
+      final vouchers = List<Map<String, dynamic>>.from(data['vouchers'] ?? const []);
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('نتائج البحث الموحّد عن: "$q"'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('البرامج (${progs.length}): ${progs.map((e) => e['name']).join('، ')}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const Divider(),
+                  Text('المصروفات (${exps.length}): ${exps.map((e) => '${e['receiver_name']} (${e['amount']})').join('، ')}'),
+                  const Divider(),
+                  Text('الديون (${debts.length}): ${debts.map((e) => '${e['creditor_name']} (${e['remaining_amount']})').join('، ')}'),
+                  const Divider(),
+                  Text('فريق العمل (${members.length}): ${members.map((e) => e['full_name']).join('، ')}'),
+                  const Divider(),
+                  Text('سندات الصرف (${vouchers.length}): ${vouchers.map((e) => e['voucher_number']).join('، ')}'),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+          ],
+        ),
+      );
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +237,24 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                       ),
                       Row(
                         children: [
+                          SizedBox(
+                            width: 260,
+                            height: 38,
+                            child: TextField(
+                              controller: _searchCtrl,
+                              onSubmitted: (_) => _runGlobalSearch(),
+                              decoration: InputDecoration(
+                                hintText: 'بحث موحّد: برامج، مصروفات، ديون، سندات...',
+                                hintStyle: const TextStyle(fontSize: 12),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                                suffixIcon: IconButton(
+                                  icon: const Icon(Icons.search_rounded, size: 18),
+                                  onPressed: _runGlobalSearch,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           IconButton(
                             tooltip: ref.watch(themeModeProvider) == ThemeMode.dark ? 'الوضع النهاري' : 'الوضع الليلي',
                             icon: Icon(ref.watch(themeModeProvider) == ThemeMode.dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),

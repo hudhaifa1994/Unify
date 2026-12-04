@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/export/local_desktop_exporter.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
@@ -150,16 +151,163 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
     }
   }
 
-  Future<void> _openVendorPdf(int vendorId) async {
+  Future<void> _showAddRevenueDialog() async {
+    final pResp = await ref.read(apiClientProvider).dio.get('/programs');
+    final progs = List<Map<String, dynamic>>.from(pResp.data as List);
+    if (progs.isEmpty || !mounted) return;
+    int pid = progs.first['id'] as int;
+    String revType = 'sponsorship';
+    bool collectedNow = true;
+    final clientCtrl = TextEditingController();
+    final amtCtrl = TextEditingController();
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('تسجيل إيراد جديد على برنامج'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  value: pid,
+                  decoration: const InputDecoration(labelText: 'البرنامج *'),
+                  items: progs.map((p) => DropdownMenuItem(value: p['id'] as int, child: Text(p['name'].toString()))).toList(),
+                  onChanged: (v) => setS(() => pid = v!),
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: clientCtrl, decoration: const InputDecoration(labelText: 'العميل / القناة / الراعي *')),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: revType,
+                  decoration: const InputDecoration(labelText: 'نوع الإيراد'),
+                  items: const [
+                    DropdownMenuItem(value: 'broadcast_sale', child: Text('بيع حقوق بث')),
+                    DropdownMenuItem(value: 'sponsorship', child: Text('رعاية وإعلان')),
+                    DropdownMenuItem(value: 'digital', child: Text('عوائد رقمية ومنصات')),
+                  ],
+                  onChanged: (v) => setS(() => revType = v ?? 'sponsorship'),
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: amtCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قيمة الإيراد (SAR) *')),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تم التحصيل في الحساب البنكي فوراً'),
+                  value: collectedNow,
+                  onChanged: (v) => setS(() => collectedNow = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ الإيراد')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && clientCtrl.text.trim().isNotEmpty && amtCtrl.text.trim().isNotEmpty) {
+      await ref.read(apiClientProvider).dio.post('/revenues', data: {
+        'program_id': pid,
+        'client_name': clientCtrl.text.trim(),
+        'revenue_type': revType,
+        'amount': amtCtrl.text.trim(),
+        'currency_code': 'SAR',
+        'collected_immediately': collectedNow,
+      });
+      await _load();
+    }
+  }
+
+  Future<void> _showAddPeriodLockDialog() async {
+    final nameCtrl = TextEditingController(text: 'إقفال الربع الأول 2026');
+    final startCtrl = TextEditingController(text: '2026-01-01');
+    final endCtrl = TextEditingController(text: '2026-03-31');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إقفال فترة مالية جديدة'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم الفترة المالية *')),
+            const SizedBox(height: 10),
+            TextField(controller: startCtrl, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'من تاريخ (YYYY-MM-DD) *')),
+            const SizedBox(height: 10),
+            TextField(controller: endCtrl, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'إلى تاريخ (YYYY-MM-DD) *')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إقفال الفترة')),
+        ],
+      ),
+    );
+    if (ok == true && nameCtrl.text.trim().isNotEmpty) {
+      await ref.read(apiClientProvider).dio.post('/governance/period-locks', data: {
+        'period_name': nameCtrl.text.trim(),
+        'start_date': startCtrl.text.trim(),
+        'end_date': endCtrl.text.trim(),
+        'reason': 'إقفال محاسبي معتمد',
+      });
+      await _load();
+    }
+  }
+
+  Future<void> _openVendorPdf(Map<String, dynamic> vendor) async {
     final api = ref.read(apiClientProvider);
-    final token = await api.readAccessToken();
-    await launchUrl(Uri.parse('${api.baseUrl}/vendors/$vendorId/statement/pdf?token=$token'), mode: LaunchMode.externalApplication);
+    if (!api.localMode) {
+      final token = await api.readAccessToken();
+      await launchUrl(Uri.parse('${api.baseUrl}/vendors/${vendor['id']}/statement/pdf?token=$token'), mode: LaunchMode.externalApplication);
+      return;
+    }
+    final path = await LocalDesktopExporter.exportPrintableHtml(
+      filenamePrefix: 'vendor_${vendor['code']}',
+      titleAr: 'كشف حساب مورد — ${vendor['name']}',
+      subtitleAr: 'رمز المورد: ${vendor['code']}',
+      summaryCards: [
+        {'label': 'إجمالي المدفوعات', 'value': formatMoney(vendor['total_paid_base'] ?? 0)},
+        {'label': 'عدد العمليات', 'value': '${vendor['transactions_count'] ?? 0}'},
+      ],
+      headers: ['البيان', 'القيمة'],
+      rows: [
+        ['الاسم', vendor['name']],
+        ['الهاتف', vendor['phone'] ?? '—'],
+        ['الرقم الضريبي', vendor['tax_number'] ?? '—'],
+      ],
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم فتح كشف المورد للطباعة: $path')));
+    }
   }
 
   Future<void> _openTrialBalancePdf() async {
     final api = ref.read(apiClientProvider);
-    final token = await api.readAccessToken();
-    await launchUrl(Uri.parse('${api.baseUrl}/gl/trial-balance/pdf?token=$token'), mode: LaunchMode.externalApplication);
+    if (!api.localMode) {
+      final token = await api.readAccessToken();
+      await launchUrl(Uri.parse('${api.baseUrl}/gl/trial-balance/pdf?token=$token'), mode: LaunchMode.externalApplication);
+      return;
+    }
+    final tots = Map<String, dynamic>.from((_trialBalance['totals'] as Map?) ?? {});
+    final rows = List<Map<String, dynamic>>.from(_trialBalance['trial_balance'] ?? const [])
+        .map((r) => [r['account_code'], r['account_name_ar'], r['account_type'], r['total_debit'], r['total_credit'], r['net_debit'], r['net_credit']])
+        .toList();
+    final path = await LocalDesktopExporter.exportPrintableHtml(
+      filenamePrefix: 'trial_balance_gl',
+      titleAr: 'ميزان المراجعة والأستاذ العام (GL)',
+      subtitleAr: 'قيد مزدوج متوازن 100%',
+      summaryCards: [
+        {'label': 'إجمالي المدين', 'value': formatMoney(tots['total_debit'] ?? 0)},
+        {'label': 'إجمالي الدائن', 'value': formatMoney(tots['total_credit'] ?? 0)},
+        {'label': 'الحالة', 'value': _trialBalance['is_balanced'] == true ? 'متوازن ✓' : 'مراجعة'},
+      ],
+      headers: ['الرمز', 'الحساب', 'النوع', 'مدين', 'دائن', 'صافي مدين', 'صافي دائن'],
+      rows: rows,
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم فتح ميزان المراجعة للطباعة: $path')));
+    }
   }
 
   @override
@@ -251,39 +399,58 @@ class _TreasuryFinanceScreenState extends ConsumerState<TreasuryFinanceScreen> w
                                   subtitle: Text('العمليات: ${v['transactions_count']} • المدفوع: ${formatMoney(v['total_paid_base'], currency: cur)}'),
                                   trailing: IconButton(
                                     icon: const Icon(Icons.picture_as_pdf_rounded, color: AkkadColors.deepNavy),
-                                    onPressed: () => _openVendorPdf(v['id'] as int),
+                                    onPressed: () => _openVendorPdf(v),
                                   ),
                                 ),
                               )),
                         ],
                       ),
                       // 3. Revenues & P&L
-                      ListView.builder(
+                      ListView(
                         padding: const EdgeInsets.all(20),
-                        itemCount: pnlPrograms.length,
-                        itemBuilder: (_, i) {
-                          final p = pnlPrograms[i];
-                          return Card(
-                            child: ListTile(
-                              title: Text(p['program_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-                              subtitle: Text('الإيراد التعاقدي: ${formatMoney(p['contracted_revenue_base'], currency: cur)} • المصروف: ${formatMoney(p['actual_spent_base'], currency: cur)}'),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(formatMoney(p['projected_net_profit_base'], currency: cur), style: const TextStyle(fontWeight: FontWeight.w800, color: AkkadColors.success)),
-                                  Text('هامش ${p['profit_margin_pct']}%', style: const TextStyle(fontSize: 11, color: AkkadColors.textMuted)),
-                                ],
+                        children: [
+                          if (user?.can('revenues.manage') == true)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: ElevatedButton.icon(
+                                onPressed: _showAddRevenueDialog,
+                                icon: const Icon(Icons.add_chart_rounded, size: 16),
+                                label: const Text('تسجيل إيراد جديد'),
                               ),
                             ),
-                          );
-                        },
+                          const SizedBox(height: 10),
+                          ...pnlPrograms.map((p) => Card(
+                                child: ListTile(
+                                  title: Text(p['program_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text('الإيراد التعاقدي: ${formatMoney(p['contracted_revenue_base'], currency: cur)} • المصروف: ${formatMoney(p['actual_spent_base'], currency: cur)}'),
+                                  trailing: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(formatMoney(p['projected_net_profit_base'], currency: cur), style: const TextStyle(fontWeight: FontWeight.w800, color: AkkadColors.success)),
+                                      Text('هامش ${p['profit_margin_pct']}%', style: const TextStyle(fontSize: 11, color: AkkadColors.textMuted)),
+                                    ],
+                                  ),
+                                ),
+                              )),
+                        ],
                       ),
                       // 4. Governance (Locks & Approval Matrix)
                       ListView(
                         padding: const EdgeInsets.all(20),
                         children: [
-                          const Text('الفترات المالية المقفلة', style: TextStyle(fontWeight: FontWeight.w800, color: AkkadColors.deepNavy)),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('الفترات المالية المقفلة', style: TextStyle(fontWeight: FontWeight.w800, color: AkkadColors.deepNavy)),
+                              if (user?.can('governance.manage') == true)
+                                ElevatedButton.icon(
+                                  onPressed: _showAddPeriodLockDialog,
+                                  icon: const Icon(Icons.lock_clock_rounded, size: 16),
+                                  label: const Text('إقفال فترة مالية'),
+                                ),
+                            ],
+                          ),
                           const SizedBox(height: 6),
                           ..._locks.map((l) => Card(
                                 child: ListTile(
