@@ -18,6 +18,7 @@ from app.models.finance import Expense
 from app.models.program import BudgetItem, Program
 from app.models.treasury import Vendor
 from app.schemas.all_schemas import ExpenseCreateRequest, ExpenseUpdateRequest, NotesRequest, ReasonRequest
+from app.api.v1.debts import notify_managers_program_sync
 from app.services.audit_service import log_audit
 from app.services.currency_service import convert_to_base, quantize_money
 from app.services.expense_service import (
@@ -143,6 +144,16 @@ def create_expense_endpoint(
         auto_approve_and_disburse=payload.auto_approve_and_disburse,
     )
     resp = _serialize_expense(db, exp)
+    prog = db.get(Program, payload.program_id)
+    notify_managers_program_sync(
+        db,
+        actor=user,
+        program_id=payload.program_id,
+        title=f"مزامنة تلقائية — مصروف جديد على برنامج «{prog.name if prog else payload.program_id}»",
+        message=f"سجّل {user.full_name} مصروفاً لصالح «{exp.receiver_name}» بمبلغ {exp.amount} {exp.currency_code}: {exp.description}",
+        entity_type="expense",
+        entity_id=exp.id,
+    )
     save_idempotency(db, idempotency_key, "POST:/expenses", user.id, payload.model_dump(), resp, 201)
     db.commit()
     return resp

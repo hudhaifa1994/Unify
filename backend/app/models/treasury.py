@@ -140,3 +140,31 @@ class ApprovalRule(Base):
     description_ar: Mapped[str] = mapped_column(String(200), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ProgramDebt(Base):
+    """Per-program debt/payable obligation (supplier credit, rental debt, crew obligation, etc.)."""
+    __tablename__ = "program_debts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(48), unique=True, nullable=False, index=True)
+    program_id: Mapped[int] = mapped_column(ForeignKey("programs.id", ondelete="CASCADE"), nullable=False, index=True)
+    budget_item_id: Mapped[Optional[int]] = mapped_column(ForeignKey("budget_items.id", ondelete="SET NULL"), nullable=True, index=True)
+    vendor_id: Mapped[Optional[int]] = mapped_column(ForeignKey("vendors.id", ondelete="SET NULL"), nullable=True, index=True)
+    creditor_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    debt_type: Mapped[str] = mapped_column(String(32), default="supplier", nullable=False)  # supplier, equipment, location, crew, other
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    currency_code: Mapped[str] = mapped_column(String(10), ForeignKey("currencies.code"), default="SAR", nullable=False)
+    exchange_rate_used: Mapped[Decimal] = mapped_column(Numeric(18, 6), default=Decimal("1.000000"), nullable=False)
+    rate_date: Mapped[date] = mapped_column(Date, nullable=False)
+    amount_base: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    paid_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0.00"), nullable=False)
+    remaining_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    debt_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="open", nullable=False, index=True)  # open, partially_paid, paid, cancelled
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

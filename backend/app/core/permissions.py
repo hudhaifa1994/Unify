@@ -25,8 +25,10 @@ def get_user_permissions(db: Session, user: User, program_id: Optional[int] = No
     user_roles = list(db.scalars(stmt).all())
     perms: set[str] = set()
     for ur in user_roles:
-        # Global role applies everywhere; program-scoped role applies only to that program
-        if ur.program_id is None or (program_id is not None and ur.program_id == program_id):
+        # When program_id is None (general list/UI check), grant permissions from all assigned roles
+        # while data endpoints enforce get_user_accessible_program_ids().
+        # When program_id is specified, enforce strict per-program scoping!
+        if program_id is None or ur.program_id is None or ur.program_id == program_id:
             for rp in ur.role.role_permissions:
                 if rp.permission:
                     perms.add(rp.permission.code)

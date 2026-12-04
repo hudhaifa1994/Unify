@@ -7,6 +7,7 @@ import 'package:al_akkad_accounting/core/auth/auth_provider.dart';
 import 'package:al_akkad_accounting/core/network/local_standalone_engine.dart';
 import 'package:al_akkad_accounting/core/sync/offline_sync_service.dart';
 import 'package:al_akkad_accounting/core/theme/akkad_theme.dart';
+import 'package:al_akkad_accounting/features/shell/app_shells.dart';
 import 'package:al_akkad_accounting/main.dart';
 import 'package:al_akkad_accounting/shared/widgets/akkad_widgets.dart';
 
@@ -111,5 +112,57 @@ void main() {
     expect(tb.statusCode, 200);
     expect(tb.data['is_balanced'], isTrue);
     expect(tb.data['totals']['total_debit'], tb.data['totals']['total_credit']);
+  });
+
+  test('Program Production Manager sees ONLY their program expenses & debts and auto-syncs to Admin', () async {
+    SharedPreferences.setMockInitialValues({});
+    final engine = LocalStandaloneEngine();
+    final pmLogin = await engine.handleRequest(
+      RequestOptions(path: '/auth/login', method: 'POST', data: {'username': 'prod_rahala', 'password': r'Prod@2026!'}),
+    );
+    expect(pmLogin.statusCode, 200);
+    final pmUser = AuthUser.fromJson(Map<String, dynamic>.from(pmLogin.data['user'] as Map));
+    expect(pmUser.isProgramScoped, isTrue);
+    expect(pmUser.isProgramProductionManager, isTrue);
+    expect(pmUser.assignedProgramIds, [1]);
+
+    // Navigation strictly restricted to Expenses, Debts, and Sync Notifications
+    final navKeys = buildNavItems(pmUser).map((e) => e.key).toList();
+    expect(navKeys, ['expenses', 'debts', 'notifications']);
+
+    // Programs, expenses, debts strictly scoped to Program #1
+    final progs = await engine.handleRequest(RequestOptions(path: '/programs', method: 'GET'));
+    expect((progs.data as List).map((p) => p['id']).toList(), [1]);
+
+    // Cross-program debt creation MUST throw 403 Forbidden
+    await expectLater(
+      engine.handleRequest(
+        RequestOptions(
+          path: '/debts',
+          method: 'POST',
+          data: {'program_id': 2, 'creditor_name': 'دائن غير مصرح', 'amount': '500.00', 'description': 'ممنوع'},
+        ),
+      ),
+      throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'statusCode', 403)),
+    );
+
+    // Record a debt on Program #1 -> automatically visible to Admin + triggers sync notification
+    final createdDebt = await engine.handleRequest(
+      RequestOptions(
+        path: '/debts',
+        method: 'POST',
+        data: {'program_id': 1, 'creditor_name': 'شركة الصوتيات', 'amount': '2200.00', 'description': 'تأجير ميكروفونات آجل'},
+      ),
+    );
+    expect(createdDebt.statusCode, 201);
+
+    await engine.handleRequest(
+      RequestOptions(path: '/auth/login', method: 'POST', data: {'username': 'admin', 'password': r'Admin@2026!'}),
+    );
+    final adminDebts = await engine.handleRequest(RequestOptions(path: '/debts', method: 'GET'));
+    expect((adminDebts.data['debts'] as List).any((d) => d['creditor_name'] == 'شركة الصوتيات'), isTrue);
+
+    final notifs = await engine.handleRequest(RequestOptions(path: '/notifications', method: 'GET'));
+    expect((notifs.data['items'] as List).any((n) => n['category'] == 'program_sync'), isTrue);
   });
 }

@@ -7,6 +7,7 @@ from app.api.v1 import (
     auth,
     budgets,
     dashboard,
+    debts,
     expenses,
     operations,
     programs,
@@ -30,3 +31,4 @@ api_router.include_router(reports.router)
 api_router.include_router(attachments.router)
 api_router.include_router(operations.router)
 api_router.include_router(treasury.router)
+api_router.include_router(debts.router)

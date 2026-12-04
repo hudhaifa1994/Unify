@@ -7,6 +7,7 @@ import '../../shared/widgets/akkad_widgets.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../programs/programs_screen.dart';
 import '../budgets/budgets_screen.dart';
+import '../debts/debts_screen.dart';
 import '../expenses/expenses_screen.dart';
 import '../team/team_screen.dart';
 import '../advances/advances_screen.dart';
@@ -30,13 +31,23 @@ class NavItemSpec {
   final Widget Function() builder;
 }
 
-/// Complete 12-item enterprise navigation (Section 11.2), filtered by user's server permissions.
+/// Complete enterprise navigation, filtered by user's server permissions.
+/// When the logged-in user is a Per-Program Production Manager (`program_production_manager`),
+/// navigation is strictly limited to their assigned program's Expenses, Debts, and Sync Notifications.
 List<NavItemSpec> buildNavItems(AuthUser user) {
+  if (user.isProgramProductionManager) {
+    return <NavItemSpec>[
+      NavItemSpec(key: 'expenses', label: 'مصروفات البرنامج', icon: Icons.receipt_long_rounded, permission: 'expenses.view', builder: () => const ExpensesScreen()),
+      NavItemSpec(key: 'debts', label: 'الديون والالتزامات', icon: Icons.credit_card_off_rounded, permission: 'debts.view', builder: () => const DebtsScreen()),
+      NavItemSpec(key: 'notifications', label: 'إشعارات المزامنة', icon: Icons.notifications_active_rounded, permission: 'notifications.view', builder: () => const NotificationsScreen()),
+    ].where((item) => user.can(item.permission)).toList();
+  }
   final all = <NavItemSpec>[
     NavItemSpec(key: 'dashboard', label: 'لوحة التحكم', icon: Icons.dashboard_rounded, permission: 'dashboard.view', builder: () => const DashboardScreen()),
     NavItemSpec(key: 'programs', label: 'البرامج والمشاريع', icon: Icons.live_tv_rounded, permission: 'programs.view', builder: () => const ProgramsScreen()),
     NavItemSpec(key: 'budgets', label: 'الميزانيات', icon: Icons.account_balance_wallet_rounded, permission: 'budgets.view', builder: () => const BudgetsScreen()),
     NavItemSpec(key: 'expenses', label: 'المصروفات', icon: Icons.receipt_long_rounded, permission: 'expenses.view', builder: () => const ExpensesScreen()),
+    NavItemSpec(key: 'debts', label: 'الديون والالتزامات', icon: Icons.credit_card_off_rounded, permission: 'debts.view', builder: () => const DebtsScreen()),
     NavItemSpec(key: 'team', label: 'فريق العمل والمستحقات', icon: Icons.groups_rounded, permission: 'team.view', builder: () => const TeamScreen()),
     NavItemSpec(key: 'advances', label: 'السلف والتسويات', icon: Icons.swap_horiz_rounded, permission: 'advances.view', builder: () => const AdvancesScreen()),
     NavItemSpec(key: 'vouchers', label: 'سندات الصرف', icon: Icons.description_rounded, permission: 'vouchers.view', builder: () => const VouchersScreen()),
@@ -126,6 +137,19 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   ),
                 ),
                 const Divider(color: Colors.white12, height: 1),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  color: Colors.black26,
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('تصميم وتطوير: المهندس / حذيفة الحميري', style: TextStyle(color: AkkadColors.gold, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                      SizedBox(height: 2),
+                      Text('+967776604099  •  @h_iaa94', textDirection: TextDirection.ltr, style: TextStyle(color: Colors.white70, fontSize: 10)),
+                    ],
+                  ),
+                ),
                 ListTile(
                   leading: const CircleAvatar(backgroundColor: AkkadColors.royalBlue, child: Icon(Icons.person, color: Colors.white, size: 18)),
                   title: Text(user.fullName, style: const TextStyle(color: Colors.white, fontSize: 12), overflow: TextOverflow.ellipsis),
@@ -266,6 +290,18 @@ class _MobileShellState extends ConsumerState<MobileShell> {
               leading: const Icon(Icons.logout_rounded, color: AkkadColors.danger),
               title: const Text('تسجيل الخروج'),
               onTap: () => ref.read(authProvider.notifier).logout(),
+            ),
+            const Divider(),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('تصميم وتطوير: المهندس / حذيفة الحميري', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AkkadColors.deepNavy)),
+                  SizedBox(height: 2),
+                  Text('+967776604099  •  @h_iaa94', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, color: AkkadColors.textMuted)),
+                ],
+              ),
             ),
           ],
         ),

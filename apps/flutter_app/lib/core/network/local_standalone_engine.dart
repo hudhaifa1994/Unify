@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// an external server, persisting all financial state in SharedPreferences while preserving
 /// the exact canonical zero-double-counting accounting rules of Al Akkad Accounting System.
 class LocalStandaloneEngine {
-  static const String _storeKey = 'akkad_local_standalone_db_v1';
+  static const String _storeKey = 'akkad_local_standalone_db_v2';
 
   bool _loaded = false;
   late Map<String, dynamic> _db;
@@ -109,6 +109,9 @@ class LocalStandaloneEngine {
             'reports.view',
             'notifications.view',
             'settings.view',
+            'debts.view',
+            'debts.create',
+            'debts.pay',
           ],
         },
         {
@@ -128,6 +131,7 @@ class LocalStandaloneEngine {
             'programs.view',
             'budgets.view',
             'expenses.view',
+            'debts.view',
             'team.view',
             'advances.view',
             'vouchers.view',
@@ -138,6 +142,52 @@ class LocalStandaloneEngine {
             'audit.view',
             'notifications.view',
             'settings.view',
+          ],
+        },
+        {
+          'id': 4,
+          'username': 'prod_rahala',
+          'password': r'Prod@2026!',
+          'email': 'prod1@alakkad.media',
+          'full_name': 'أ. طارق السالم — مدير إنتاج رحالة',
+          'is_superuser': false,
+          'totp_enabled': false,
+          'totp_secret': null,
+          'assigned_program_ids': [1],
+          'roles': [
+            {'code': 'program_production_manager', 'name_ar': 'مدير إنتاج برنامج', 'program_id': 1}
+          ],
+          'permissions': [
+            'programs.view',
+            'budgets.view',
+            'expenses.view',
+            'expenses.create',
+            'debts.view',
+            'debts.create',
+            'notifications.view',
+          ],
+        },
+        {
+          'id': 5,
+          'username': 'prod_podcast',
+          'password': r'Prod@2026!',
+          'email': 'prod2@alakkad.media',
+          'full_name': 'أ. ماجد الحربي — مدير إنتاج البودكاست',
+          'is_superuser': false,
+          'totp_enabled': false,
+          'totp_secret': null,
+          'assigned_program_ids': [2],
+          'roles': [
+            {'code': 'program_production_manager', 'name_ar': 'مدير إنتاج برنامج', 'program_id': 2}
+          ],
+          'permissions': [
+            'programs.view',
+            'budgets.view',
+            'expenses.view',
+            'expenses.create',
+            'debts.view',
+            'debts.create',
+            'notifications.view',
           ],
         },
       ],
@@ -384,8 +434,46 @@ class LocalStandaloneEngine {
         {'id': 1, 'step_order': 1, 'description_ar': 'المستوى الأول: اعتماد المدير المالي لكافة المصروفات', 'min_amount_base': '0.00', 'required_role_code': 'financial_manager'},
         {'id': 2, 'step_order': 2, 'description_ar': 'المستوى الثاني: اعتماد المدير العام للمصروفات >= 25,000', 'min_amount_base': '25000.00', 'required_role_code': 'general_manager'},
       ],
+      'program_debts': [
+        {
+          'id': 1,
+          'code': 'AKD-DBT-2026-0001',
+          'program_id': 1,
+          'program_name': 'رحالة – الموسم الثالث',
+          'creditor_name': 'شركة أضواء الخليج لتأجير الإضاءة',
+          'debt_type': 'equipment',
+          'amount': '6500.00',
+          'currency_code': 'SAR',
+          'amount_base': '6500.00',
+          'paid_amount': '2000.00',
+          'remaining_amount': '4500.00',
+          'debt_date': '2026-03-09',
+          'due_date': '2026-04-15',
+          'status': 'partial',
+          'description': 'إيجار معدات إضاءة خارجية بالأجل لتصوير الحلقات 1-5',
+          'notes': '',
+        },
+        {
+          'id': 2,
+          'code': 'AKD-DBT-2026-0002',
+          'program_id': 2,
+          'program_name': 'بودكاست حوار العقاد',
+          'creditor_name': 'استوديو الصوت الذهبي',
+          'debt_type': 'location',
+          'amount': '4500.00',
+          'currency_code': 'SAR',
+          'amount_base': '4500.00',
+          'paid_amount': '0.00',
+          'remaining_amount': '4500.00',
+          'debt_date': '2026-03-11',
+          'due_date': '2026-04-20',
+          'status': 'open',
+          'description': 'حجز استوديو تسجيل صوتي آجل لبرنامج البودكاست',
+          'notes': '',
+        },
+      ],
       'notifications': [
-        {'id': 1, 'title': 'الوضع المحلي جاهز للعمل', 'message': 'تعمل النسخة المحلية المستقلة على هاتفك مباشرة. يمكنك الربط بخادم الشركة المركزي في أي وقت من شاشة الدخول.', 'severity': 'info', 'is_read': false},
+        {'id': 1, 'category': 'system', 'title': 'الوضع المحلي جاهز للعمل', 'message': 'تعمل النسخة المحلية المستقلة على جهازك مباشرة. يمكنك الربط بخادم الشركة المركزي في أي وقت من شاشة الدخول.', 'severity': 'info', 'is_read': false},
       ],
       'audit_logs': [
         {'id': 1, 'actor_username': 'admin', 'action': 'system.init', 'summary': 'تهيئة النظام المحاسبي المحلي لشركة العقاد'},
@@ -408,16 +496,56 @@ class LocalStandaloneEngine {
     return users.firstWhere((u) => u['id'] == uid, orElse: () => users.first);
   }
 
-  Map<String, dynamic> _publicUser(Map<String, dynamic> u) => {
-        'id': u['id'],
-        'username': u['username'],
-        'email': u['email'],
-        'full_name': u['full_name'],
-        'is_superuser': u['is_superuser'],
-        'totp_enabled': u['totp_enabled'] == true,
-        'roles': u['roles'],
-        'permissions': u['permissions'],
-      };
+  List<int>? _allowedProgramIds([Map<String, dynamic>? user]) {
+    final u = user ?? _currentUser();
+    if (u['is_superuser'] == true) return null;
+    final assigned = u['assigned_program_ids'];
+    if (assigned is List && assigned.isNotEmpty) {
+      return assigned.map((e) => int.parse(e.toString())).toList();
+    }
+    return null;
+  }
+
+  void _pushSyncNotification({
+    required String title,
+    required String message,
+    required int programId,
+  }) {
+    final list = _db['notifications'] as List;
+    list.insert(0, {
+      'id': _nextId(),
+      'category': 'program_sync',
+      'program_id': programId,
+      'title': title,
+      'message': message,
+      'severity': 'info',
+      'is_read': false,
+    });
+  }
+
+  Map<String, dynamic> _publicUser(Map<String, dynamic> u) {
+    final allowed = _allowedProgramIds(u);
+    final progs = List<Map<String, dynamic>>.from(_db['programs'] as List);
+    final assignedProgs = allowed == null
+        ? <Map<String, dynamic>>[]
+        : progs
+            .where((p) => allowed.contains(p['id']))
+            .map((p) => {'id': p['id'], 'code': p['code'], 'name': p['name'], 'currency_code': p['currency_code']})
+            .toList();
+    return {
+      'id': u['id'],
+      'username': u['username'],
+      'email': u['email'],
+      'full_name': u['full_name'],
+      'is_superuser': u['is_superuser'],
+      'totp_enabled': u['totp_enabled'] == true,
+      'is_program_scoped': allowed != null,
+      'assigned_program_ids': allowed ?? const <int>[],
+      'assigned_programs': assignedProgs,
+      'roles': u['roles'],
+      'permissions': u['permissions'],
+    };
+  }
 
   Map<String, dynamic> _computeProgramFinancials(Map<String, dynamic> p) {
     final pid = p['id'];
@@ -741,9 +869,11 @@ class LocalStandaloneEngine {
 
     // --- Programs & Episode Costing ---
     if (method == 'GET' && path == '/programs') {
-      final list = List<Map<String, dynamic>>.from(_db['programs'] as List).map((p) {
-        return {...p, 'financials': _computeProgramFinancials(p)};
-      }).toList();
+      final allowed = _allowedProgramIds();
+      final list = List<Map<String, dynamic>>.from(_db['programs'] as List)
+          .where((p) => allowed == null || allowed.contains(p['id']))
+          .map((p) => {...p, 'financials': _computeProgramFinancials(p)})
+          .toList();
       return ok(list);
     }
     final progEpMatch = RegExp(r'^/programs/(\d+)/episode-costing$').firstMatch(path);
@@ -805,14 +935,25 @@ class LocalStandaloneEngine {
 
     // --- Expenses ---
     if (method == 'GET' && path == '/expenses') {
+      final allowed = _allowedProgramIds();
       var list = List<Map<String, dynamic>>.from(_db['expenses'] as List);
+      if (allowed != null) {
+        if ((query['program_id'] ?? '').isNotEmpty && !allowed.contains(int.tryParse(query['program_id']!))) {
+          return err(403, 'لا تملك صلاحية الاطلاع على مصروفات هذا البرنامج.');
+        }
+        list = list.where((e) => allowed.contains(e['program_id'])).toList();
+      }
       if ((query['status'] ?? '').isNotEmpty) list = list.where((e) => e['status'] == query['status']).toList();
       if ((query['program_id'] ?? '').isNotEmpty) list = list.where((e) => e['program_id'].toString() == query['program_id']).toList();
       return ok(list.reversed.toList());
     }
     if (method == 'POST' && path == '/expenses') {
-      final id = _nextId();
+      final allowed = _allowedProgramIds();
       final pid = body['program_id'] as int;
+      if (allowed != null && !allowed.contains(pid)) {
+        return err(403, 'غير مصرح لك بتسجيل مصروفات على برنامج غير مخصص لك.');
+      }
+      final id = _nextId();
       final biId = body['budget_item_id'] as int;
       final prog = List<Map<String, dynamic>>.from(_db['programs'] as List).firstWhere((p) => p['id'] == pid);
       final bi = List<Map<String, dynamic>>.from(prog['items'] as List).firstWhere((x) => x['budget_item_id'] == biId);
@@ -857,8 +998,108 @@ class LocalStandaloneEngine {
       final acc = accs.firstWhere((a) => a['account_type'] == (exp['payment_method'] == 'cash' ? 'cashbox' : 'bank'), orElse: () => accs.first);
       acc['total_outflow'] = _fmt(_num(acc['total_outflow']) + amt);
       acc['current_balance'] = _fmt(_num(acc['current_balance']) - amt);
+      final actor = _currentUser();
+      _pushSyncNotification(
+        title: 'مزامنة تلقائية — مصروف جديد على «${prog['name']}»',
+        message: 'سجّل ${actor['full_name']} مصروفاً لصالح «${exp['receiver_name']}» بمبلغ ${_fmt(amt)} ${exp['currency_code']}.',
+        programId: pid,
+      );
       await _persist();
       return ok(exp, 201);
+    }
+
+    // --- Program Debts & Obligations (Per-Program Production Manager & Auto-Sync) ---
+    if (method == 'GET' && path == '/debts') {
+      final allowed = _allowedProgramIds();
+      var list = List<Map<String, dynamic>>.from((_db['program_debts'] as List?) ?? const []);
+      if (allowed != null) {
+        if ((query['program_id'] ?? '').isNotEmpty && !allowed.contains(int.tryParse(query['program_id']!))) {
+          return err(403, 'لا تملك صلاحية الاطلاع على ديون هذا البرنامج.');
+        }
+        list = list.where((d) => allowed.contains(d['program_id'])).toList();
+      }
+      if ((query['program_id'] ?? '').isNotEmpty) list = list.where((d) => d['program_id'].toString() == query['program_id']).toList();
+      if ((query['status'] ?? '').isNotEmpty) list = list.where((d) => d['status'] == query['status']).toList();
+      final totalOpen = list.where((d) => d['status'] != 'paid' && d['status'] != 'cancelled').fold(0.0, (s, d) => s + _num(d['remaining_amount']));
+      final totalPaid = list.fold(0.0, (s, d) => s + _num(d['paid_amount']));
+      return ok({
+        'debts': list.reversed.toList(),
+        'summary': {
+          'total_open_debts_base': _fmt(totalOpen),
+          'total_paid_base': _fmt(totalPaid),
+          'count': list.length,
+        },
+      });
+    }
+    if (method == 'POST' && path == '/debts') {
+      final allowed = _allowedProgramIds();
+      final pid = body['program_id'] as int;
+      if (allowed != null && !allowed.contains(pid)) {
+        return err(403, 'غير مصرح لك بتسجيل ديون على برنامج غير مخصص لك.');
+      }
+      final id = _nextId();
+      final prog = List<Map<String, dynamic>>.from(_db['programs'] as List).firstWhere((p) => p['id'] == pid);
+      final amt = _num(body['amount']);
+      final curr = body['currency_code']?.toString() ?? prog['currency_code']?.toString() ?? 'SAR';
+      final debt = {
+        'id': id,
+        'code': 'AKD-DBT-2026-${id.toString().padLeft(4, '0')}',
+        'program_id': pid,
+        'program_name': prog['name'],
+        'creditor_name': body['creditor_name'] ?? '',
+        'debt_type': body['debt_type'] ?? 'supplier',
+        'amount': _fmt(amt),
+        'currency_code': curr,
+        'amount_base': _fmt(amt),
+        'paid_amount': '0.00',
+        'remaining_amount': _fmt(amt),
+        'debt_date': _today(),
+        'due_date': body['due_date'],
+        'status': 'open',
+        'description': body['description'] ?? '',
+        'notes': body['notes'] ?? '',
+      };
+      _db['program_debts'] ??= <dynamic>[];
+      (_db['program_debts'] as List).add(debt);
+      final actor = _currentUser();
+      _pushSyncNotification(
+        title: 'مزامنة تلقائية — دين جديد على «${prog['name']}»',
+        message: 'سجّل ${actor['full_name']} ديناً لصالح «${debt['creditor_name']}» بمبلغ ${_fmt(amt)} $curr.',
+        programId: pid,
+      );
+      await _persist();
+      return ok(debt, 201);
+    }
+    final debtPayMatch = RegExp(r'^/debts/(\d+)/pay$').firstMatch(path);
+    if (method == 'POST' && debtPayMatch != null) {
+      final id = int.parse(debtPayMatch.group(1)!);
+      final debts = List<Map<String, dynamic>>.from((_db['program_debts'] as List?) ?? const []);
+      final debt = debts.firstWhere((d) => d['id'] == id);
+      final payAmt = _num(body['amount']);
+      final rem = _num(debt['remaining_amount']);
+      if (payAmt <= 0 || payAmt > rem + 0.001) return err(400, 'مبلغ السداد غير صالح أو يتجاوز المتبقي.');
+      final newPaid = _num(debt['paid_amount']) + payAmt;
+      final newRem = (rem - payAmt).clamp(0.0, double.infinity);
+      debt['paid_amount'] = _fmt(newPaid);
+      debt['remaining_amount'] = _fmt(newRem);
+      debt['status'] = newRem <= 0.001 ? 'paid' : 'partial';
+      final vId = _nextId();
+      final vNo = 'AKD-PV-2026-${vId.toString().padLeft(5, '0')}';
+      (_db['vouchers'] as List).add({
+        'id': vId,
+        'voucher_number': vNo,
+        'issue_date': _today(),
+        'program_id': debt['program_id'],
+        'program_name': debt['program_name'],
+        'beneficiary_name': debt['creditor_name'],
+        'amount': _fmt(payAmt),
+        'currency_code': debt['currency_code'],
+        'payment_method': body['payment_method'] ?? 'bank_transfer',
+        'status': 'issued',
+        'verification_signature': 'AKD${vId}SIGLOCAL',
+      });
+      await _persist();
+      return ok({'debt': debt, 'voucher_number': vNo});
     }
     final expActMatch = RegExp(r'^/expenses/(\d+)/(approve|disburse|reverse)$').firstMatch(path);
     if (method == 'POST' && expActMatch != null) {

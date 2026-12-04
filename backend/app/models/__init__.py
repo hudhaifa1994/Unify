@@ -22,6 +22,7 @@ from app.models.team import (
 from app.models.treasury import (
     ApprovalRule,
     FiscalPeriodLock,
+    ProgramDebt,
     ProgramRevenue,
     TreasuryAccount,
     TreasuryTransaction,

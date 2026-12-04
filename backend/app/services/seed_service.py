@@ -65,6 +65,9 @@ PERMISSIONS_CATALOG: list[tuple[str, str, str, str]] = [
     ("revenues.view", "revenues", "view", "عرض إيرادات البرامج وتقرير الربحية P&L"),
     ("revenues.manage", "revenues", "manage", "تسجيل وتحصيل إيرادات ورعايات البرامج"),
     ("governance.manage", "governance", "manage", "إقفال الفترات المالية ومصفوفة الاعتمادات"),
+    ("debts.view", "debts", "view", "عرض ديون والتزامات البرامج"),
+    ("debts.create", "debts", "create", "تسجيل ديون والتزامات على البرنامج"),
+    ("debts.pay", "debts", "pay", "سداد ديون البرامج وإصدار سندات الصرف"),
 ]
 
 # 7 Standard Enterprise Roles (Section 8)
@@ -106,6 +109,9 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "vendors.view",
             "revenues.view",
             "governance.manage",
+            "debts.view",
+            "debts.create",
+            "debts.pay",
         ],
     ),
     "financial_manager": (
@@ -138,6 +144,9 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "revenues.view",
             "revenues.manage",
             "governance.manage",
+            "debts.view",
+            "debts.create",
+            "debts.pay",
             "entitlements.pay",
             "entitlements.cancel",
             "advances.view",
@@ -191,6 +200,24 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "vendors.view",
             "vendors.manage",
             "revenues.view",
+            "debts.view",
+            "debts.create",
+            "debts.pay",
+        ],
+    ),
+    "program_production_manager": (
+        "مدير إنتاج برنامج",
+        "Program Production Manager",
+        "صلاحية محصورة بالبرنامج المُسند إليه فقط لعرض وتسجيل مصروفات وديون البرنامج مع المزامنة التلقائية الفورية لحساب المدير.",
+        [
+            "programs.view",
+            "budgets.view",
+            "expenses.view",
+            "expenses.create",
+            "expenses.edit",
+            "debts.view",
+            "debts.create",
+            "notifications.view",
         ],
     ),
     "production_manager": (
@@ -219,6 +246,8 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "attachments.view",
             "attachments.upload",
             "notifications.view",
+            "debts.view",
+            "debts.create",
         ],
     ),
     "employee": (
@@ -259,6 +288,7 @@ ROLES_CATALOG: dict[str, tuple[str, str, str, list[str]]] = {
             "treasury.view",
             "vendors.view",
             "revenues.view",
+            "debts.view",
         ],
     ),
 }

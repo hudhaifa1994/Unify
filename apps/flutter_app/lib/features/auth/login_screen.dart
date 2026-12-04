@@ -181,10 +181,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       label: const Text('إعداد رابط خادم الشركة (Server URL)', style: TextStyle(fontSize: 12)),
                     ),
                     const Divider(),
-                    const Text(
-                      'حسابات الدخول الجاهزة: admin / Admin@2026! • finance / Fin@2026! • auditor / Audit@2026!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: AkkadColors.textMuted),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        ActionChip(
+                          label: const Text('المدير العام', style: TextStyle(fontSize: 11)),
+                          onPressed: () {
+                            _userCtrl.text = 'admin';
+                            _passCtrl.text = r'Admin@2026!';
+                          },
+                        ),
+                        ActionChip(
+                          label: const Text('المدير المالي', style: TextStyle(fontSize: 11)),
+                          onPressed: () {
+                            _userCtrl.text = 'finance';
+                            _passCtrl.text = r'Fin@2026!';
+                          },
+                        ),
+                        ActionChip(
+                          label: const Text('مدير إنتاج برنامج 1', style: TextStyle(fontSize: 11)),
+                          onPressed: () {
+                            _userCtrl.text = 'prod_rahala';
+                            _passCtrl.text = r'Prod@2026!';
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AkkadColors.deepNavy.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Column(
+                        children: [
+                          Text(
+                            'تصميم وتطوير: المهندس / حذيفة الحميري',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AkkadColors.deepNavy),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            '+967776604099  •  @h_iaa94',
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(fontSize: 11, color: AkkadColors.textMuted),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

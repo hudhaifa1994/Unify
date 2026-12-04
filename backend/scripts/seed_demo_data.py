@@ -344,8 +344,73 @@ def seed_demo() -> None:
             actor=admin,
         )
 
+        # Per-Program Production Managers (scoped strictly to their single program)
+        from app.models.treasury import ProgramDebt
+        pm_role = db.scalar(select(Role).where(Role.code == "program_production_manager"))
+        if pm_role:
+            for uname, email, fname, prog in [
+                ("prod_rahala", "prod1@alakkad.media", "أ. طارق السالم (مدير إنتاج البرنامج 1)", p1),
+                ("prod_podcast", "prod2@alakkad.media", "أ. ماجد الحربي (مدير إنتاج البرنامج 2)", p2),
+            ]:
+                if not db.scalar(select(User).where(User.username == uname)):
+                    u = User(
+                        username=uname,
+                        email=email,
+                        full_name=fname,
+                        password_hash=hash_password("Prod@2026!"),
+                        is_active=True,
+                    )
+                    db.add(u)
+                    db.flush()
+                    db.add(UserRole(user_id=u.id, role_id=pm_role.id, program_id=prog.id))
+
+        # Sample Program Debts for each program
+        if not db.scalar(select(ProgramDebt.id).limit(1)):
+            db.add(
+                ProgramDebt(
+                    code="AKD-DBT-2026-0001",
+                    program_id=p1.id,
+                    budget_item_id=p1_items["transport"].id,
+                    creditor_name="شركة أضواء الخليج لتأجير الإضاءة",
+                    debt_type="equipment",
+                    amount=Decimal("6500.00"),
+                    currency_code="SAR",
+                    exchange_rate_used=Decimal("1.000000"),
+                    rate_date=date(2026, 11, 18),
+                    amount_base=Decimal("6500.00"),
+                    paid_amount=Decimal("2000.00"),
+                    remaining_amount=Decimal("4500.00"),
+                    debt_date=date(2026, 11, 18),
+                    due_date=date(2026, 12, 25),
+                    status="partial",
+                    description="إيجار معدات إضاءة خارجية بالأجل لتصوير الحلقات 1-5",
+                    created_by_id=admin.id,
+                )
+            )
+            db.add(
+                ProgramDebt(
+                    code="AKD-DBT-2026-0002",
+                    program_id=p2.id,
+                    budget_item_id=p2_items["locations"].id,
+                    creditor_name="استوديو الصوت الذهبي",
+                    debt_type="location",
+                    amount=Decimal("1200.00"),
+                    currency_code="USD",
+                    exchange_rate_used=Decimal("3.750000"),
+                    rate_date=date(2026, 11, 24),
+                    amount_base=Decimal("4500.00"),
+                    paid_amount=Decimal("0.00"),
+                    remaining_amount=Decimal("1200.00"),
+                    debt_date=date(2026, 11, 24),
+                    due_date=date(2026, 12, 20),
+                    status="open",
+                    description="حجز استوديو تسجيل صوتي آجل للسلسلة الوثائقية",
+                    created_by_id=admin.id,
+                )
+            )
+
         db.commit()
-        print("Demo dataset seeded successfully (2 programs, 4 team members, entitlements, payments, expenses, advance & settlements).")
+        print("Demo dataset seeded successfully (2 programs, 4 team members, entitlements, payments, expenses, advance, program production managers & debts).")
     finally:
         db.close()
 

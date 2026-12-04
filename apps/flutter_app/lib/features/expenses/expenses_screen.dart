@@ -246,6 +246,29 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
           : null,
       body: Column(
         children: [
+          if (ref.watch(authProvider).user?.isProgramScoped == true)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AkkadColors.royalBlue.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AkkadColors.royalBlue.withOpacity(0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.sync_rounded, color: AkkadColors.royalBlue),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'حساب مدير إنتاج مخصص لبرنامج: ${ref.watch(authProvider).user!.assignedProgramNames} — أي مصروف تُسجّله يُزامَن تلقائياً وبشكل فوري مع حساب المدير.',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AkkadColors.deepNavy),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
             child: Row(

@@ -735,6 +735,19 @@ export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
       <ChangePasswordCard />
       <TwoFactorSettingsCard />
       <GovernanceSection can={can} />
+
+      <div className="panel" style={{ marginTop: 18 }}>
+        <h3 style={{ margin: '0 0 8px', color: '#071D49' }}>حول النظام والمصمم</h3>
+        <p style={{ margin: '0 0 6px', fontSize: 13.5, fontWeight: 600 }}>
+          نظام العقاد المحاسبي الاحترافي — الإصدار 1.1.0
+        </p>
+        <p style={{ margin: '0 0 4px', fontSize: 13.5, color: '#0755B8', fontWeight: 700 }}>
+          تصميم وتطوير: المهندس / حذيفة الحميري
+        </p>
+        <p dir="ltr" style={{ margin: 0, fontSize: 13, color: '#475569', textAlign: 'right' }}>
+          +967776604099 &nbsp;|&nbsp; @h_iaa94
+        </p>
+      </div>
     </div>
   );
 }

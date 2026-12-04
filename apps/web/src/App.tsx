@@ -3,6 +3,7 @@ import {
   BarChart3,
   Bell,
   Building2,
+  CreditCard,
   FileCheck2,
   FolderArchive,
   FolderKanban,
@@ -26,6 +27,7 @@ import { apiRequest, clearTokens, getAccessToken, getRefreshToken, setTokens } f
 import { DashboardPage } from './pages/DashboardPage';
 import { ProgramsPage } from './pages/ProgramsPage';
 import { BudgetsPage } from './pages/BudgetsPage';
+import { DebtsPage } from './pages/DebtsPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { TeamPage } from './pages/TeamPage';
 import { AdvancesPage, VouchersPage } from './pages/AdvancesVouchersPage';
@@ -40,6 +42,7 @@ type PageKey =
   | 'programs'
   | 'budgets'
   | 'expenses'
+  | 'debts'
   | 'team'
   | 'advances'
   | 'vouchers'
@@ -96,6 +99,9 @@ export function App() {
     }
   };
 
+  const isProgramProductionManager = (u: any) =>
+    Boolean(u?.is_program_scoped && (u?.roles || []).some((r: any) => r.code === 'program_production_manager'));
+
   useEffect(() => {
     const token = getAccessToken();
     if (!token) {
@@ -105,6 +111,7 @@ export function App() {
     apiRequest('/auth/me')
       .then((u) => {
         setUser(u);
+        if (isProgramProductionManager(u)) setPage('expenses');
         refreshUnread();
       })
       .catch(() => clearTokens())
@@ -127,6 +134,7 @@ export function App() {
       });
       setTokens(resp.access_token, resp.refresh_token);
       setUser(resp.user);
+      setPage(isProgramProductionManager(resp.user) ? 'expenses' : 'dashboard');
       setNeeds2fa(false);
       setTotpCode('');
       refreshUnread();
@@ -213,31 +221,57 @@ export function App() {
             <strong>حسابات الاختبار المهيأة (بيانات تجريبية منفصلة):</strong>
             <div>مدير النظام: <code>admin</code> / <code>Admin@2026!</code></div>
             <div>المدير المالي: <code>finance</code> / <code>Fin@2026!</code> • المراجع: <code>auditor</code> / <code>Audit@2026!</code></div>
+            <div>مدير إنتاج برنامج 1: <code>prod_rahala</code> / <code>Prod@2026!</code></div>
+          </div>
+
+          <div
+            style={{
+              marginTop: 14,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: '#F1F5F9',
+              textAlign: 'center',
+              fontSize: 12,
+              color: '#071D49',
+            }}
+          >
+            <div style={{ fontWeight: 700 }}>تصميم وتطوير: المهندس / حذيفة الحميري</div>
+            <div dir="ltr" style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+              +967776604099 &nbsp;•&nbsp; @h_iaa94
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
-  // Exact 12-item Main Menu (Section 11.2), filtered by server-side permissions
-  const allNavItems: { key: PageKey; label: string; icon: any; perm: string; badge?: number }[] = [
-    { key: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, perm: 'dashboard.view' },
-    { key: 'programs', label: 'البرامج والمشاريع', icon: FolderKanban, perm: 'programs.view' },
-    { key: 'budgets', label: 'الميزانيات', icon: Wallet, perm: 'budgets.view' },
-    { key: 'expenses', label: 'المصروفات', icon: Receipt, perm: 'expenses.view' },
-    { key: 'team', label: 'فريق العمل والمستحقات', icon: Users, perm: 'team.view' },
-    { key: 'advances', label: 'السلف والتسويات', icon: WalletCards, perm: 'advances.view' },
-    { key: 'vouchers', label: 'سندات الصرف', icon: FileCheck2, perm: 'vouchers.view' },
-    { key: 'treasury', label: 'الخزينة والبنوك', icon: Landmark, perm: 'treasury.view' },
-    { key: 'vendors', label: 'الموردون وشركات التأجير', icon: Building2, perm: 'vendors.view' },
-    { key: 'revenues', label: 'الإيرادات والربحية P&L', icon: TrendingUp, perm: 'revenues.view' },
-    { key: 'trial_balance', label: 'ميزان المراجعة (GL)', icon: Scale, perm: 'reports.view' },
-    { key: 'reports', label: 'التقارير', icon: BarChart3, perm: 'reports.view' },
-    { key: 'archive', label: 'الأرشيف والمرفقات', icon: FolderArchive, perm: 'attachments.view' },
-    { key: 'users', label: 'المستخدمون والصلاحيات', icon: Shield, perm: 'users.view' },
-    { key: 'notifications', label: 'الإشعارات', icon: Bell, perm: 'notifications.view', badge: unreadCount },
-    { key: 'settings', label: 'الإعدادات', icon: Settings, perm: 'settings.view' },
-  ];
+  // Main Menu — strictly restricted to Expenses, Debts & Sync Notifications for Per-Program Production Managers
+  const scopedPm = isProgramProductionManager(user);
+  const allNavItems: { key: PageKey; label: string; icon: any; perm: string; badge?: number }[] = scopedPm
+    ? [
+        { key: 'expenses', label: 'مصروفات البرنامج', icon: Receipt, perm: 'expenses.view' },
+        { key: 'debts', label: 'الديون والالتزامات', icon: CreditCard, perm: 'debts.view' },
+        { key: 'notifications', label: 'إشعارات المزامنة', icon: Bell, perm: 'notifications.view', badge: unreadCount },
+      ]
+    : [
+        { key: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, perm: 'dashboard.view' },
+        { key: 'programs', label: 'البرامج والمشاريع', icon: FolderKanban, perm: 'programs.view' },
+        { key: 'budgets', label: 'الميزانيات', icon: Wallet, perm: 'budgets.view' },
+        { key: 'expenses', label: 'المصروفات', icon: Receipt, perm: 'expenses.view' },
+        { key: 'debts', label: 'الديون والالتزامات', icon: CreditCard, perm: 'debts.view' },
+        { key: 'team', label: 'فريق العمل والمستحقات', icon: Users, perm: 'team.view' },
+        { key: 'advances', label: 'السلف والتسويات', icon: WalletCards, perm: 'advances.view' },
+        { key: 'vouchers', label: 'سندات الصرف', icon: FileCheck2, perm: 'vouchers.view' },
+        { key: 'treasury', label: 'الخزينة والبنوك', icon: Landmark, perm: 'treasury.view' },
+        { key: 'vendors', label: 'الموردون وشركات التأجير', icon: Building2, perm: 'vendors.view' },
+        { key: 'revenues', label: 'الإيرادات والربحية P&L', icon: TrendingUp, perm: 'revenues.view' },
+        { key: 'trial_balance', label: 'ميزان المراجعة (GL)', icon: Scale, perm: 'reports.view' },
+        { key: 'reports', label: 'التقارير', icon: BarChart3, perm: 'reports.view' },
+        { key: 'archive', label: 'الأرشيف والمرفقات', icon: FolderArchive, perm: 'attachments.view' },
+        { key: 'users', label: 'المستخدمون والصلاحيات', icon: Shield, perm: 'users.view' },
+        { key: 'notifications', label: 'الإشعارات', icon: Bell, perm: 'notifications.view', badge: unreadCount },
+        { key: 'settings', label: 'الإعدادات', icon: Settings, perm: 'settings.view' },
+      ];
   const navItems = allNavItems.filter((item) => can(item.perm));
 
   const activeNav = navItems.find((n) => n.key === page) || navItems[0];
@@ -276,6 +310,20 @@ export function App() {
             );
           })}
         </nav>
+
+        <div
+          style={{
+            padding: '8px 14px',
+            borderTop: '1px solid rgba(255,255,255,0.1)',
+            background: 'rgba(0,0,0,0.18)',
+            fontSize: 11,
+          }}
+        >
+          <div style={{ color: '#FFC21A', fontWeight: 700 }}>تصميم: المهندس / حذيفة الحميري</div>
+          <div dir="ltr" style={{ color: 'rgba(255,255,255,0.75)', fontSize: 10.5, marginTop: 2 }}>
+            +967776604099 • @h_iaa94
+          </div>
+        </div>
 
         <div className="sidebar-footer">
           <div>
@@ -335,6 +383,7 @@ export function App() {
           )}
           {page === 'budgets' && <BudgetsPage can={can} />}
           {page === 'expenses' && <ExpensesPage can={can} />}
+          {page === 'debts' && <DebtsPage can={can} user={user} />}
           {page === 'team' && <TeamPage can={can} />}
           {page === 'advances' && <AdvancesPage can={can} />}
           {page === 'vouchers' && <VouchersPage can={can} />}

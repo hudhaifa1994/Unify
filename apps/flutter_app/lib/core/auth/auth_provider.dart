@@ -11,6 +11,9 @@ class AuthUser {
     required this.isSuperuser,
     required this.roles,
     required this.permissions,
+    this.isProgramScoped = false,
+    this.assignedProgramIds = const [],
+    this.assignedPrograms = const [],
   });
 
   final int id;
@@ -20,8 +23,19 @@ class AuthUser {
   final bool isSuperuser;
   final List<Map<String, dynamic>> roles;
   final Set<String> permissions;
+  final bool isProgramScoped;
+  final List<int> assignedProgramIds;
+  final List<Map<String, dynamic>> assignedPrograms;
 
   bool can(String permissionCode) => isSuperuser || permissions.contains('*') || permissions.contains(permissionCode);
+
+  /// True when the user is a Program Production Manager scoped strictly to their assigned program(s)
+  /// (sees ONLY their assigned program's Expenses and Debts pages + sync notifications).
+  bool get isProgramProductionManager =>
+      isProgramScoped && roles.any((r) => r['code'] == 'program_production_manager');
+
+  String get assignedProgramNames =>
+      assignedPrograms.map((p) => p['name']?.toString() ?? '').where((s) => s.isNotEmpty).join('، ');
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
     return AuthUser(
@@ -32,6 +46,9 @@ class AuthUser {
       isSuperuser: (json['is_superuser'] as bool?) ?? false,
       roles: List<Map<String, dynamic>>.from(json['roles'] ?? const []),
       permissions: Set<String>.from(json['permissions'] ?? const []),
+      isProgramScoped: (json['is_program_scoped'] as bool?) ?? false,
+      assignedProgramIds: (json['assigned_program_ids'] as List? ?? const []).map((e) => int.parse(e.toString())).toList(),
+      assignedPrograms: List<Map<String, dynamic>>.from(json['assigned_programs'] ?? const []),
     );
   }
 }

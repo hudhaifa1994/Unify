@@ -18,6 +18,7 @@ from app.core.security import (
     verify_totp,
 )
 from app.models.auth import RefreshToken, User, UserRole
+from app.models.program import Program
 from app.schemas.all_schemas import ChangePasswordRequest, LoginRequest, RefreshRequest, TokenResponse, TotpCodeRequest
 from app.services.audit_service import log_audit
 
@@ -29,6 +30,12 @@ def _serialize_user(db: Session, user: User) -> dict:
     urs = list(
         db.scalars(select(UserRole).options(selectinload(UserRole.role)).where(UserRole.user_id == user.id)).all()
     )
+    has_global = user.is_superuser or any(ur.program_id is None for ur in urs)
+    scoped_pids = sorted({ur.program_id for ur in urs if ur.program_id is not None})
+    assigned_programs = []
+    if scoped_pids:
+        progs = list(db.scalars(select(Program).where(Program.id.in_(scoped_pids))).all())
+        assigned_programs = [{"id": p.id, "code": p.code, "name": p.name} for p in progs]
     return {
         "id": user.id,
         "username": user.username,
@@ -38,6 +45,9 @@ def _serialize_user(db: Session, user: User) -> dict:
         "is_active": user.is_active,
         "is_superuser": user.is_superuser,
         "totp_enabled": bool(user.totp_enabled),
+        "is_program_scoped": (not has_global) and bool(scoped_pids),
+        "assigned_program_ids": scoped_pids,
+        "assigned_programs": assigned_programs,
         "roles": [
             {
                 "id": ur.role.id,

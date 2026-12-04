@@ -491,6 +491,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ],
+        const SizedBox(height: 12),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('حول النظام والمصمم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AkkadColors.deepNavy)),
+                SizedBox(height: 8),
+                Text('نظام العقاد المحاسبي الاحترافي — الإصدار 1.1.0', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 4),
+                Text('تصميم وتطوير: المهندس / حذيفة الحميري', style: TextStyle(fontWeight: FontWeight.w700, color: AkkadColors.royalBlue)),
+                SizedBox(height: 2),
+                SelectableText('الهاتف / واتساب: +967776604099   |   الحساب: @h_iaa94', textDirection: TextDirection.ltr),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
