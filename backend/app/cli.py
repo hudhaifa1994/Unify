@@ -104,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="Al Akkad Accounting System Production CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("init-db", help="Idempotently ensure core tables, roles, permissions & default accounts exist")
+
     p_init = sub.add_parser("init-production", help="Initialize a clean production database with zero demo records")
     p_init.add_argument("--admin-username", default="admin")
     p_init.add_argument("--admin-email", default="admin@alakkad-media.com")
@@ -114,6 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--keep-default-balances", action="store_true")
 
     args = parser.parse_args(argv)
+    if args.command == "init-db":
+        Base.metadata.create_all(bind=engine)
+        with SessionLocal() as db:
+            seed_core_reference_data(db)
+        print("[OK] Core database schema and reference accounts verified.")
+        return 0
     if args.command == "init-production":
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:

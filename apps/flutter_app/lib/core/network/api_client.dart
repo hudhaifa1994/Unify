@@ -22,8 +22,8 @@ class AkkadApiClient {
       : _dio = Dio(
           BaseOptions(
             baseUrl: baseUrl,
-            connectTimeout: const Duration(seconds: 15),
-            receiveTimeout: const Duration(seconds: 30),
+            connectTimeout: const Duration(seconds: 45),
+            receiveTimeout: const Duration(seconds: 45),
             headers: {'Accept': 'application/json'},
           ),
         ) {
@@ -151,8 +151,8 @@ class AkkadApiClient {
       final probe = Dio(
         BaseOptions(
           baseUrl: normalized,
-          connectTimeout: const Duration(seconds: 8),
-          receiveTimeout: const Duration(seconds: 10),
+          connectTimeout: const Duration(seconds: 45),
+          receiveTimeout: const Duration(seconds: 45),
           headers: {'Accept': 'application/json'},
         ),
       );

@@ -8,7 +8,18 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from app.core.config import settings
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize cloud PostgreSQL URLs (Render, Neon, Supabase) for SQLAlchemy 2 + psycopg2."""
+    cleaned = (url or "").strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg2://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
 def _prepare_engine(url: str):
+    url = normalize_database_url(url)
     if url.startswith("sqlite:///"):
         db_path = Path(url.replace("sqlite:///", ""))
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -30,8 +41,9 @@ def _prepare_engine(url: str):
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=10,
-        max_overflow=20,
+        pool_size=5,
+        max_overflow=10,
+        pool_recycle=280,
         future=True,
     )
 
