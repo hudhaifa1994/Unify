@@ -24,4 +24,6 @@ backend/data/attachments/
 backend/storage/
 backend/backups/
 deploy/.env
+.env
+backend/.env
 *.log
