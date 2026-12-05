@@ -1,0 +1,55 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: akkad_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: akkad_accounting
+      POSTGRES_USER: akkad_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ChangeMeStrongPass123!}
+    volumes:
+      - akkad_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U akkad_user -d akkad_accounting"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    container_name: akkad_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://akkad_user:${POSTGRES_PASSWORD:-ChangeMeStrongPass123!}@postgres:5432/akkad_accounting
+      STORAGE_LOCAL_DIR: /data/attachments
+      BACKUP_DIR: /data/backups
+    volumes:
+      - akkad_attachments:/data/attachments
+      - akkad_backups:/data/backups
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    container_name: akkad_web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  akkad_pgdata:
+  akkad_attachments:
+  akkad_backups:
