@@ -3,7 +3,7 @@
 ; Built automatically in GitHub Actions CI alongside the portable Windows Release
 
 #define MyAppName "Al Akkad Accounting System"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "Al Akkad Media & Artistic Production - Eng. Hudhaifa Al-Hemyari (+967776604099 | @h_iaa94)"
 #define MyAppExeName "al_akkad_accounting.exe"
 
@@ -14,7 +14,7 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppComments=Designed by: المهندس / حذيفة الحميري , +967776604099 , @h_iaa94
 VersionInfoCompany=Al Akkad Media - Eng. Hudhaifa Al-Hemyari (+967776604099 | @h_iaa94)
-VersionInfoVersion=1.2.0.0
+VersionInfoVersion=1.3.0.0
 DefaultDirName={autopf}\AlAkkadAccounting
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes

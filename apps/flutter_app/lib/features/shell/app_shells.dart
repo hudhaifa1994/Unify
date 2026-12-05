@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/network/api_client.dart';
+import '../../core/sync/live_sync_provider.dart';
 import '../../core/sync/offline_sync_service.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
@@ -15,6 +16,7 @@ import '../advances/advances_screen.dart';
 import '../vouchers/vouchers_screen.dart';
 import '../reports/reports_screen.dart';
 import '../treasury/treasury_screen.dart';
+import '../operations/device_linking_dialog.dart';
 import '../operations/operations_screens.dart';
 
 class NavItemSpec {
@@ -237,8 +239,29 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                       ),
                       Row(
                         children: [
+                          Builder(builder: (_) {
+                            final live = ref.watch(liveSyncProvider);
+                            final api = ref.watch(apiClientProvider);
+                            final linked = !api.localMode && live.online;
+                            return ActionChip(
+                              avatar: Icon(
+                                linked ? Icons.cloud_done_rounded : Icons.devices_other_rounded,
+                                size: 16,
+                                color: linked ? AkkadColors.success : AkkadColors.orange,
+                              ),
+                              label: Text(
+                                linked ? 'متزامن (${live.usersCount} حساب)' : 'ربط الأجهزة',
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                              ),
+                              onPressed: () async {
+                                await showDeviceLinkingDialog(context, ref);
+                                if (mounted) setState(() {});
+                              },
+                            );
+                          }),
+                          const SizedBox(width: 8),
                           SizedBox(
-                            width: 260,
+                            width: 240,
                             height: 38,
                             child: TextField(
                               controller: _searchCtrl,
@@ -310,6 +333,17 @@ class _MobileShellState extends ConsumerState<MobileShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'ربط الأجهزة والمزامنة الجماعية',
+            icon: Icon(
+              ref.watch(apiClientProvider).localMode ? Icons.devices_other_rounded : Icons.cloud_done_rounded,
+              color: ref.watch(apiClientProvider).localMode ? AkkadColors.gold : Colors.lightGreenAccent,
+            ),
+            onPressed: () async {
+              await showDeviceLinkingDialog(context, ref);
+              if (mounted) setState(() {});
+            },
+          ),
           IconButton(
             tooltip: ref.watch(themeModeProvider) == ThemeMode.dark ? 'الوضع النهاري' : 'الوضع الليلي',
             icon: Icon(

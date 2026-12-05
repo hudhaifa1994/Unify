@@ -10,6 +10,7 @@ import '../../core/network/api_client.dart';
 import '../../core/sync/offline_sync_service.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
+import 'device_linking_dialog.dart';
 
 class ArchiveScreen extends ConsumerWidget {
   const ArchiveScreen({super.key});
@@ -543,12 +544,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('العقاد – النظام المحاسبي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AkkadColors.gold)),
-                      Text('AL AKKAD – ACCOUNTING SYSTEM v1.0.0', style: TextStyle(color: Colors.white70)),
+                      Text('AL AKKAD – ACCOUNTING SYSTEM v1.3.0', style: TextStyle(color: Colors.white70)),
                       Text('شركة العقاد للإنتاج الإعلامي والفني', style: TextStyle(color: AkkadColors.lightBlue)),
                     ],
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: Icon(
+              ref.watch(apiClientProvider).localMode ? Icons.devices_other_rounded : Icons.cloud_done_rounded,
+              color: ref.watch(apiClientProvider).localMode ? AkkadColors.orange : AkkadColors.success,
+              size: 28,
+            ),
+            title: const Text('ربط الأجهزة والمزامنة الفورية للحسابات', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(
+              ref.watch(apiClientProvider).localMode
+                  ? 'يعمل حالياً بالوضع المحلي — اضغط للربط بالخادم المركزي لمزامنة الحسابات بين جميع الأجهزة.'
+                  : 'مربوط بالخادم المركزي (${ref.watch(apiClientProvider).baseUrl}) — الحسابات والبيانات متزامنة تلقائياً.',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: ElevatedButton.icon(
+              onPressed: () async {
+                await showDeviceLinkingDialog(context, ref);
+                if (mounted) setState(() {});
+              },
+              icon: const Icon(Icons.link_rounded, size: 16),
+              label: const Text('إدارة الربط'),
             ),
           ),
         ),
@@ -674,7 +700,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 Text('حول النظام والمصمم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AkkadColors.deepNavy)),
                 SizedBox(height: 8),
-                Text('نظام العقاد المحاسبي الاحترافي — الإصدار 1.2.0', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text('نظام العقاد المحاسبي الاحترافي — الإصدار 1.3.0', style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 4),
                 Text('تصميم وتطوير: المهندس / حذيفة الحميري', style: TextStyle(fontWeight: FontWeight.w700, color: AkkadColors.royalBlue)),
                 SizedBox(height: 2),

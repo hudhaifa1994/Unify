@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -97,7 +98,7 @@ class AkkadApiClient {
   }
 
   Future<void> setBaseUrl(String newUrl) async {
-    final cleaned = newUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final cleaned = parseLinkCodeOrUrl(newUrl) ?? newUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (cleaned.isEmpty) return;
     baseUrl = cleaned;
     _dio.options.baseUrl = cleaned;
@@ -106,6 +107,87 @@ class AkkadApiClient {
       await _storage.write(key: 'custom_api_base_url', value: cleaned);
       await _storage.write(key: 'akkad_local_mode', value: 'remote');
     } catch (_) {}
+  }
+
+  /// Encodes a company server API URL into a 1-tap shareable `AKKAD-LINK://...` code.
+  static String encodeLinkCode(String apiBaseUrl) {
+    final normalized = parseLinkCodeOrUrl(apiBaseUrl) ?? apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return 'AKKAD-LINK://${base64Url.encode(utf8.encode(normalized))}';
+  }
+
+  /// Accepts either an `AKKAD-LINK://...` code or a plain HTTP/HTTPS URL and normalizes
+  /// it to `<origin>/api/v1`.
+  static String? parseLinkCodeOrUrl(String rawInput) {
+    var trimmed = rawInput.trim();
+    if (trimmed.isEmpty) return null;
+    final match = RegExp(r'AKKAD-LINK://([A-Za-z0-9_\-=]+)').firstMatch(trimmed);
+    if (match != null) {
+      try {
+        trimmed = utf8.decode(base64Url.decode(base64Url.normalize(match.group(1)!))).trim();
+      } catch (_) {
+        return null;
+      }
+    }
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      trimmed = 'http://$trimmed';
+    }
+    trimmed = trimmed.replaceAll(RegExp(r'/+$'), '');
+    if (!trimmed.endsWith('/api/v1')) {
+      trimmed = '$trimmed/api/v1';
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || uri.host.isEmpty) return null;
+    return trimmed;
+  }
+
+  /// Tests connectivity to a remote company server (using URL or `AKKAD-LINK://` code)
+  /// without mutating localMode unless the caller chooses to save.
+  Future<Map<String, dynamic>> testRemoteServer(String urlOrCode) async {
+    final normalized = parseLinkCodeOrUrl(urlOrCode);
+    if (normalized == null) {
+      return {'ok': false, 'error': 'صيغة الرابط أو كود الربط غير صحيحة.'};
+    }
+    try {
+      final probe = Dio(
+        BaseOptions(
+          baseUrl: normalized,
+          connectTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 10),
+          headers: {'Accept': 'application/json'},
+        ),
+      );
+      final resp = await probe.get('/sync/ping');
+      final data = Map<String, dynamic>.from(resp.data as Map);
+      return {
+        'ok': true,
+        'api_base_url': normalized,
+        'link_code': encodeLinkCode(normalized),
+        'version': data['version']?.toString() ?? '1.3.0',
+        'counts': data['counts'] ?? const {},
+      };
+    } catch (e) {
+      return {
+        'ok': false,
+        'api_base_url': normalized,
+        'error': 'تعذر الاتصال بالخادم ($normalized). تأكد من تشغيل الخادم واتصال الجهاز بالشبكة.',
+      };
+    }
+  }
+
+  /// Exports local standalone accounts, programs & debts and idempotently pushes them
+  /// to the connected Central Server so every other linked device immediately receives them.
+  Future<Map<String, dynamic>> pushLocalSnapshotToRemote() async {
+    if (localMode) {
+      throw StateError('يجب الاتصال بالخادم المركزي أولاً قبل رفع البيانات المحلية.');
+    }
+    final snapResp = await _localEngine.handleRequest(RequestOptions(path: '/backups/export', method: 'GET'));
+    final snap = Map<String, dynamic>.from(snapResp.data as Map);
+    final resp = await _dio.post('/sync/push-local', data: {
+      'programs': snap['programs'] ?? const [],
+      'users': snap['users'] ?? const [],
+      'program_debts': snap['program_debts'] ?? const [],
+    });
+    return Map<String, dynamic>.from(resp.data as Map);
   }
 
   Future<void> saveTokens(String access, String refresh) async {

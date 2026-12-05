@@ -736,10 +736,12 @@ export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
       <TwoFactorSettingsCard />
       <GovernanceSection can={can} />
 
+      <DeviceLinkingCard />
+
       <div className="panel" style={{ marginTop: 18 }}>
         <h3 style={{ margin: '0 0 8px', color: '#071D49' }}>حول النظام والمصمم</h3>
         <p style={{ margin: '0 0 6px', fontSize: 13.5, fontWeight: 600 }}>
-          نظام العقاد المحاسبي الاحترافي — الإصدار 1.1.0
+          نظام العقاد المحاسبي الاحترافي — الإصدار 1.3.0
         </p>
         <p style={{ margin: '0 0 4px', fontSize: 13.5, color: '#0755B8', fontWeight: 700 }}>
           تصميم وتطوير: المهندس / حذيفة الحميري
@@ -747,6 +749,44 @@ export function SettingsPage({ can }: { can: (perm: string) => boolean }) {
         <p dir="ltr" style={{ margin: 0, fontSize: 13, color: '#475569', textAlign: 'right' }}>
           +967776604099 &nbsp;|&nbsp; @h_iaa94
         </p>
+      </div>
+    </div>
+  );
+}
+
+function DeviceLinkingCard() {
+  const [syncInfo, setSyncInfo] = useState<any>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    apiRequest('/sync/status').then(setSyncInfo).catch(() => {});
+  }, []);
+
+  if (!syncInfo) return null;
+  const apiUrl = `${window.location.origin}/api/v1`;
+  const linkCode = `AKKAD-LINK://${btoa(apiUrl).replace(/\+/g, '-').replace(/\//g, '_')}`;
+
+  return (
+    <div className="panel" style={{ marginTop: 18 }}>
+      <h3 style={{ margin: '0 0 8px', color: '#071D49' }}>ربط جميع الأجهزة والمزامنة الفورية للحسابات</h3>
+      <p style={{ margin: '0 0 10px', fontSize: 13, color: '#475569' }}>
+        أي حساب جديد يُضاف من جهاز المدير ({syncInfo.counts?.users ?? 0} حساب حالياً، {syncInfo.counts?.programs ?? 0} برنامج) يظهر فوراً وتلقائياً في جميع تطبيقات ويندوز والأندرويد والآيفون المرتبطة بهذا الخادم.
+      </p>
+      <div style={{ background: '#F1F5F9', padding: '10px 12px', borderRadius: 8, fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }} dir="ltr">
+        {linkCode}
+      </div>
+      <div className="actions-row" style={{ marginTop: 10 }}>
+        <button
+          className="btn btn-sm"
+          onClick={() => {
+            const msg = `كود ربط نظام العقاد المحاسبي:\n${linkCode}\n\nافتح تطبيق العقاد (ويندوز أو أندرويد) ← اضغط «ربط الأجهزة» ← الصق الكود واضغط ربط فوري.`;
+            navigator.clipboard?.writeText(msg);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2500);
+          }}
+        >
+          {copied ? 'تم النسخ ✓' : 'نسخ كود ربط الأجهزة (AKKAD-LINK)'}
+        </button>
       </div>
     </div>
   );

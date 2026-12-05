@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:al_akkad_accounting/core/auth/auth_provider.dart';
 import 'package:al_akkad_accounting/core/export/local_desktop_exporter.dart';
+import 'package:al_akkad_accounting/core/network/api_client.dart';
 import 'package:al_akkad_accounting/core/network/local_standalone_engine.dart';
 import 'package:al_akkad_accounting/core/sync/offline_sync_service.dart';
 import 'package:al_akkad_accounting/core/theme/akkad_theme.dart';
@@ -284,5 +285,21 @@ void main() {
     final htmlContent = await File(htmlPath).readAsString();
     expect(htmlContent.contains('المهندس / حذيفة الحميري'), isTrue);
     expect(htmlContent.contains('+967776604099'), isTrue);
+  });
+
+  test('Multi-Device AKKAD-LINK code encoding, decoding & URL normalization work across all formats', () async {
+    const serverUrl = 'https://al-akkad-api.onrender.com/api/v1';
+    final code = AkkadApiClient.encodeLinkCode(serverUrl);
+    expect(code.startsWith('AKKAD-LINK://'), isTrue);
+    expect(AkkadApiClient.parseLinkCodeOrUrl(code), serverUrl);
+    expect(AkkadApiClient.parseLinkCodeOrUrl('كود الربط: $code — أرسله للجهاز الآخر'), serverUrl);
+    expect(AkkadApiClient.parseLinkCodeOrUrl('192.168.1.25:8000'), 'http://192.168.1.25:8000/api/v1');
+    expect(AkkadApiClient.parseLinkCodeOrUrl('https://accounting.alakkad.media/'), 'https://accounting.alakkad.media/api/v1');
+
+    SharedPreferences.setMockInitialValues({});
+    final engine = LocalStandaloneEngine();
+    final ping = await engine.handleRequest(RequestOptions(path: '/sync/ping', method: 'GET'));
+    expect(ping.statusCode, 200);
+    expect(ping.data['counts']['users'], greaterThanOrEqualTo(5));
   });
 }

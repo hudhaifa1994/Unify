@@ -4,6 +4,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/akkad_theme.dart';
 import '../../shared/widgets/akkad_widgets.dart';
+import '../operations/device_linking_dialog.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -33,49 +34,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _passCtrl.text,
           totpCode: _totpCtrl.text.trim().isNotEmpty ? _totpCtrl.text.trim() : null,
         );
-  }
-
-  Future<void> _showServerConfigDialog() async {
-    final api = ref.read(apiClientProvider);
-    final urlCtrl = TextEditingController(text: api.baseUrl);
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('إعدادات رابط خادم الشركة (API Server)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'أدخل رابط واجهة البرمجة لخادم شركة العقاد (مثال: https://accounting.alakkad-media.com/api/v1):',
-              style: TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: urlCtrl,
-              textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(
-                labelText: 'Server API Base URL',
-                hintText: 'https://accounting.alakkad-media.com/api/v1',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ الرابط')),
-        ],
-      ),
-    );
-    if (saved == true && urlCtrl.text.trim().isNotEmpty) {
-      await api.setBaseUrl(urlCtrl.text.trim());
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تم التحويل إلى الخادم المركزي: ${api.baseUrl}')),
-        );
-      }
-    }
   }
 
   @override
@@ -175,10 +133,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         if (mounted) setState(() {});
                       },
                     ),
-                    TextButton.icon(
-                      onPressed: _showServerConfigDialog,
-                      icon: const Icon(Icons.dns_rounded, size: 16),
-                      label: const Text('إعداد رابط خادم الشركة (Server URL)', style: TextStyle(fontSize: 12)),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          await showDeviceLinkingDialog(context, ref);
+                          if (mounted) setState(() {});
+                        },
+                        icon: const Icon(Icons.devices_rounded, size: 17),
+                        label: const Text('ربط الجهاز بباقي الأجهزة (كود الربط / السيرفر)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      ),
                     ),
                     const Divider(),
                     Wrap(

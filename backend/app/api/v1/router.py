@@ -12,6 +12,7 @@ from app.api.v1 import (
     operations,
     programs,
     reports,
+    sync,
     team,
     treasury,
     vouchers,
@@ -32,3 +33,4 @@ api_router.include_router(attachments.router)
 api_router.include_router(operations.router)
 api_router.include_router(treasury.router)
 api_router.include_router(debts.router)
+api_router.include_router(sync.router)

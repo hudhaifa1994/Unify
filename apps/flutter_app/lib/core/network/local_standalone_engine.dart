@@ -767,6 +767,22 @@ class LocalStandaloneEngine {
           type: DioExceptionType.badResponse,
         );
 
+    // --- Multi-Device Sync Ping/Status (Local Mode Fallback) ---
+    if (method == 'GET' && (path == '/sync/ping' || path == '/sync/status')) {
+      final users = (_db['users'] as List).length;
+      final progs = (_db['programs'] as List).length;
+      final exps = (_db['expenses'] as List).length;
+      final debts = ((_db['program_debts'] as List?) ?? const []).length;
+      final unread = List<Map<String, dynamic>>.from(_db['notifications'] as List).where((n) => n['is_read'] != true).length;
+      return ok({
+        'status': 'local',
+        'version': '1.3.0',
+        'sync_version': 'local-$users-$progs-$exps-$debts',
+        'counts': {'users': users, 'programs': progs, 'expenses': exps, 'debts': debts},
+        'unread_notifications': unread,
+      });
+    }
+
     // --- Auth ---
     if (method == 'POST' && path == '/auth/login') {
       final uname = (body['username'] ?? '').toString().trim().toLowerCase();
