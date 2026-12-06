@@ -85,3 +85,10 @@ npm run dev
 
 ### 3. تحميل حزم Windows وAndroid الجاهزة
 - تُبنى حزم **Windows Installer (`AlAkkadAccountingSetup-x64.exe`)** و**Windows Portable x64** و**Android APK / AAB** تلقائياً في كل تشغيل لـ GitHub Actions ويمكن تحميلها مباشرة من تبويب **Actions → Artifacts**، كما يمكن تعديل رابط خادم الشركة من داخل شاشة تسجيل الدخول في التطبيق دون الحاجة لإعادة البناء.
+
+### 4. النشر السحابي المجاني للأبد عبر الإنترنت (Neon + Render)
+- **قاعدة البيانات:** Neon PostgreSQL (مشروع `fancy-resonance-20480692` — مجانية للأبد ولا تُحذف): https://console.neon.tech/app/projects/fancy-resonance-20480692/
+- **الخادم:** Render.com Blueprint من ملف `render.yaml` (خطة Free) على الفرع `main`.
+- الصق رابط Neon في متغير البيئة `DATABASE_URL` فقط، وسيقوم Render بتشغيل `alembic upgrade head && python -m app.cli init-db` ثم الخادم.
+- الدليل الكامل خطوة بخطوة: [`docs/09_free_cloud_neon_render_deploy.md`](docs/09_free_cloud_neon_render_deploy.md)
+
