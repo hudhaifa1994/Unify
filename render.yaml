@@ -1,0 +1,21 @@
+# Render.com 100% Forever-Free Cloud Deployment Blueprint
+# Combines Render Free Web Service + Forever-Free PostgreSQL (Neon.tech or Supabase).
+# Zero credit card required and database NEVER expires!
+services:
+  - type: web
+    name: al-akkad-accounting-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && python -m app.cli init-db && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/sync/ping
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: DATABASE_URL
+        sync: false
